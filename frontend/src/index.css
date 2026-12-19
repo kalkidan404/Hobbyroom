@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+:root {
+  --brown-chocolate: #620e2c;
+  --dark-chocolate: #3f0a29;
+  --twilight-lavender: #94426a;
+  --middle-purple: #db90be;
+  --spanish-pink: #f5bcc1;
+
+  --canvas: var(--spanish-pink);
+  --paper: color-mix(in srgb, var(--spanish-pink) 34%, white);
+  --ink: var(--dark-chocolate);
+  --muted: var(--brown-chocolate);
+  --edge: color-mix(in srgb, var(--twilight-lavender) 30%, var(--spanish-pink));
+  --control-edge: var(--twilight-lavender);
+  --rose: var(--middle-purple);
+  --wash: color-mix(in srgb, var(--spanish-pink) 62%, white);
+  --action: var(--brown-chocolate);
+  --action-hover: var(--dark-chocolate);
+  --on-action: var(--spanish-pink);
+
+  --blossom: var(--spanish-pink);
+  --decant: var(--middle-purple);
+  --moon: var(--twilight-lavender);
+  --plum: var(--brown-chocolate);
+  --night: var(--dark-chocolate);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --canvas: var(--dark-chocolate);
+  --paper: var(--brown-chocolate);
+  --ink: var(--spanish-pink);
+  --muted: var(--middle-purple);
+  --edge: var(--twilight-lavender);
+  --control-edge: var(--middle-purple);
+  --rose: var(--middle-purple);
+  --wash: color-mix(in srgb, var(--brown-chocolate) 45%, var(--dark-chocolate));
+  --action: var(--spanish-pink);
+  --action-hover: var(--middle-purple);
+  --on-action: var(--dark-chocolate);
+}
+
+@theme {
+  --color-canvas: var(--canvas);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-edge: var(--edge);
+  --color-control-edge: var(--control-edge);
+  --color-rose: var(--rose);
+  --color-wash: var(--wash);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-on-action: var(--on-action);
+  --color-blossom: #f5bcc1;
+  --color-decant: #db90be;
+  --color-moon: #94426a;
+  --color-plum: #620e2c;
+  --color-night: #3f0a29;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-editorial: "Fraunces", Georgia, serif;
+}
+
+@layer base {
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 0.875rem;
+    line-height: 1.4286;
+    -webkit-font-smoothing: antialiased;
+    margin: 0;
+  }
+}
+
+.font-editorial {
+  font-family: "Fraunces", Georgia, serif;
+}
