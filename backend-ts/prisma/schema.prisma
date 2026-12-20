@@ -1,0 +1,788 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+
+model User {
+  id                   Int       @id @default(autoincrement())
+  email                String    @unique @db.VarChar(255)
+  username             String    @unique @db.VarChar(64)
+  passwordHash         String    @map("password_hash") @db.VarChar(255)
+  role                 String    @default("user") @db.VarChar(20)
+  isActive             Boolean   @default(true) @map("is_active")
+  isSuspended          Boolean   @default(false) @map("is_suspended")
+  onboardingCompleted  Boolean   @default(false) @map("onboarding_completed")
+  resetToken           String?   @map("reset_token") @db.VarChar(128)
+  resetTokenExpiresAt  DateTime? @map("reset_token_expires_at") @db.Timestamptz(6)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  profile               UserProfile?
+  userHobbies           UserHobby[]
+  posts                 Post[]
+  comments              Comment[]
+  reactions             Reaction[]
+  journeys              LearningJourney[]
+  hobbySpaces           HobbySpace[]
+  projects              Project[]
+  hobbyRecords          HobbyRecord[]
+  customTags            CustomTag[]
+  recordLikes           RecordLike[]
+  recordComments        RecordComment[]
+  savedRecords          SavedRecord[]
+  savedPosts            SavedPost[]
+  savedResources        SavedResource[]
+  savedChallenges       SavedChallenge[]
+  followers             Follow[]               @relation("UserFollowing")
+  following             Follow[]               @relation("UserFollowers")
+  blockedBy             BlockedUser[]          @relation("BlockedTarget")
+  blocking              BlockedUser[]          @relation("BlockerUser")
+  createdCommunities    Community[]            @relation("CommunityCreator")
+  communityMemberships  CommunityMember[]
+  communityModerations  CommunityModerator[]
+  createdChallenges     Challenge[]            @relation("ChallengeCreator")
+  challengeParticipants ChallengeParticipant[]
+  challengeSubmissions  ChallengeSubmission[]
+  resources             Resource[]
+  conversationMembers   ConversationMember[]
+  sentMessages          Message[]
+  notificationsReceived Notification[]         @relation("NotificationRecipient")
+  notificationsActed    Notification[]         @relation("NotificationActor")
+  reportsSubmitted      Report[]               @relation("ReportReporter")
+  reportsReviewed       Report[]               @relation("ReportReviewer")
+
+  @@index([email], map: "ix_users_email")
+  @@index([username], map: "ix_users_username")
+  @@map("users")
+}
+
+model UserProfile {
+  id                Int      @id @default(autoincrement())
+  userId            Int      @unique @map("user_id")
+  fullName          String   @map("full_name") @db.VarChar(120)
+  bio               String   @default("") @db.Text
+  location          String   @default("") @db.VarChar(120)
+  avatarUrl         String?  @map("avatar_url") @db.VarChar(512)
+  coverUrl          String?  @map("cover_url") @db.VarChar(512)
+  profileVisibility String   @default("public") @map("profile_visibility") @db.VarChar(20)
+  allowMessagesFrom String   @default("everyone") @map("allow_messages_from") @db.VarChar(20)
+  notifyLikes       Boolean  @default(true) @map("notify_likes")
+  notifyComments    Boolean  @default(true) @map("notify_comments")
+  notifyFollowers   Boolean  @default(true) @map("notify_followers")
+  notifyMessages    Boolean  @default(true) @map("notify_messages")
+  notifyChallenges  Boolean  @default(true) @map("notify_challenges")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model Follow {
+  id          Int      @id @default(autoincrement())
+  followerId  Int      @map("follower_id")
+  followingId Int      @map("following_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  follower  User @relation("UserFollowers", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("UserFollowing", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId], map: "uq_follow_pair")
+  @@index([followerId], map: "ix_follows_follower_id")
+  @@index([followingId], map: "ix_follows_following_id")
+  @@map("follows")
+}
+
+model BlockedUser {
+  id        Int      @id @default(autoincrement())
+  blockerId Int      @map("blocker_id")
+  blockedId Int      @map("blocked_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  blocker User @relation("BlockerUser", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockedTarget", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId], map: "uq_block_pair")
+  @@index([blockerId], map: "ix_blocked_users_blocker_id")
+  @@index([blockedId], map: "ix_blocked_users_blocked_id")
+  @@map("blocked_users")
+}
+
+model Category {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(100)
+  slug        String   @unique @db.VarChar(100)
+  description String   @default("") @db.Text
+  icon        String   @default("sparkles") @db.VarChar(64)
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  hobbies Hobby[]
+
+  @@index([slug], map: "ix_categories_slug")
+  @@map("categories")
+}
+
+model Hobby {
+  id          Int      @id @default(autoincrement())
+  categoryId  Int      @map("category_id")
+  name        String   @db.VarChar(100)
+  slug        String   @unique @db.VarChar(100)
+  description String   @default("") @db.Text
+  coverUrl    String?  @map("cover_url") @db.VarChar(512)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  category    Category          @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  communities Community[]
+  userHobbies UserHobby[]
+  posts       Post[]
+  journeys    LearningJourney[]
+  challenges  Challenge[]
+  resources   Resource[]
+
+  @@index([categoryId], map: "ix_hobbies_category_id")
+  @@index([slug], map: "ix_hobbies_slug")
+  @@map("hobbies")
+}
+
+model UserHobby {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  hobbyId   Int      @map("hobby_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hobby Hobby @relation(fields: [hobbyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, hobbyId], map: "uq_user_hobby")
+  @@index([userId], map: "ix_user_hobbies_user_id")
+  @@index([hobbyId], map: "ix_user_hobbies_hobby_id")
+  @@map("user_hobbies")
+}
+
+model Community {
+  id          Int      @id @default(autoincrement())
+  hobbyId     Int      @map("hobby_id")
+  name        String   @db.VarChar(120)
+  slug        String   @unique @db.VarChar(120)
+  description String   @default("") @db.Text
+  coverUrl    String?  @map("cover_url") @db.VarChar(512)
+  rules       String   @default("") @db.Text
+  isFeatured  Boolean  @default(false) @map("is_featured")
+  createdBy   Int?     @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  hobby      Hobby                @relation(fields: [hobbyId], references: [id], onDelete: Cascade)
+  creator    User?                @relation("CommunityCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+  members    CommunityMember[]
+  moderators CommunityModerator[]
+  posts      Post[]
+  challenges Challenge[]
+  resources  Resource[]
+  reports    Report[]
+
+  @@index([hobbyId], map: "ix_communities_hobby_id")
+  @@index([slug], map: "ix_communities_slug")
+  @@map("communities")
+}
+
+model CommunityMember {
+  id          Int      @id @default(autoincrement())
+  communityId Int      @map("community_id")
+  userId      Int      @map("user_id")
+  joinedAt    DateTime @default(now()) @map("joined_at") @db.Timestamptz(6)
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, userId], map: "uq_community_member")
+  @@index([communityId], map: "ix_community_members_community_id")
+  @@index([userId], map: "ix_community_members_user_id")
+  @@map("community_members")
+}
+
+model CommunityModerator {
+  id          Int      @id @default(autoincrement())
+  communityId Int      @map("community_id")
+  userId      Int      @map("user_id")
+  assignedAt  DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, userId], map: "uq_community_moderator")
+  @@index([communityId], map: "ix_community_moderators_community_id")
+  @@index([userId], map: "ix_community_moderators_user_id")
+  @@map("community_moderators")
+}
+
+model Post {
+  id          Int      @id @default(autoincrement())
+  authorId    Int      @map("author_id")
+  hobbyId     Int?     @map("hobby_id")
+  communityId Int?     @map("community_id")
+  title       String?  @db.VarChar(200)
+  body        String   @db.Text
+  postType    String   @default("post") @map("post_type") @db.VarChar(24)
+  visibility  String   @default("public") @db.VarChar(24)
+  tags        Json     @default("[]")
+  isRemoved   Boolean  @default(false) @map("is_removed")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  author     User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  hobby      Hobby?      @relation(fields: [hobbyId], references: [id], onDelete: SetNull)
+  community  Community?  @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  media      PostMedia[]
+  comments   Comment[]
+  reactions  Reaction[]
+  savedPosts SavedPost[]
+
+  @@index([authorId], map: "ix_posts_author_id")
+  @@index([hobbyId], map: "ix_posts_hobby_id")
+  @@index([communityId], map: "ix_posts_community_id")
+  @@index([createdAt], map: "ix_posts_created_at")
+  @@map("posts")
+}
+
+model PostMedia {
+  id        Int      @id @default(autoincrement())
+  postId    Int      @map("post_id")
+  provider  String   @default("local") @db.VarChar(24)
+  publicId  String?  @map("public_id") @db.VarChar(255)
+  mediaType String   @map("media_type") @db.VarChar(16)
+  url       String   @db.VarChar(512)
+  mimeType  String   @map("mime_type") @db.VarChar(128)
+  format    String?  @db.VarChar(32)
+  fileSize  Int      @default(0) @map("file_size")
+  width     Int?
+  height    Int?
+  duration  Float?
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId], map: "ix_post_media_post_id")
+  @@index([publicId], map: "ix_post_media_public_id")
+  @@map("post_media")
+}
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  postId    Int      @map("post_id")
+  authorId  Int      @map("author_id")
+  parentId  Int?     @map("parent_id")
+  body      String   @db.Text
+  isRemoved Boolean  @default(false) @map("is_removed")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  post    Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("CommentReplies")
+
+  @@index([postId], map: "ix_comments_post_id")
+  @@index([authorId], map: "ix_comments_author_id")
+  @@index([parentId], map: "ix_comments_parent_id")
+  @@map("comments")
+}
+
+model Reaction {
+  id           Int      @id @default(autoincrement())
+  postId       Int      @map("post_id")
+  userId       Int      @map("user_id")
+  reactionType String   @default("like") @map("reaction_type") @db.VarChar(24)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId], map: "uq_post_user_reaction")
+  @@index([postId], map: "ix_reactions_post_id")
+  @@index([userId], map: "ix_reactions_user_id")
+  @@map("reactions")
+}
+
+model LearningJourney {
+  id           Int       @id @default(autoincrement())
+  userId       Int       @map("user_id")
+  hobbySpaceId Int?      @map("hobby_space_id")
+  hobbyId      Int?      @map("hobby_id")
+  title        String    @db.VarChar(180)
+  description  String    @default("") @db.Text
+  status       String    @default("active") @db.VarChar(20)
+  visibility   String    @default("public") @db.VarChar(20)
+  startDate    DateTime? @map("start_date") @db.Date
+  targetDate   DateTime? @map("target_date") @db.Date
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hobbySpace HobbySpace?    @relation(fields: [hobbySpaceId], references: [id], onDelete: SetNull)
+  hobby      Hobby?         @relation(fields: [hobbyId], references: [id], onDelete: SetNull)
+  goals      LearningGoal[]
+  milestones Milestone[]
+  notes      LearningNote[]
+
+  @@index([userId], map: "ix_learning_journeys_user_id")
+  @@index([hobbySpaceId], map: "ix_learning_journeys_hobby_space_id")
+  @@index([hobbyId], map: "ix_learning_journeys_hobby_id")
+  @@map("learning_journeys")
+}
+
+model LearningGoal {
+  id         Int      @id @default(autoincrement())
+  journeyId  Int      @map("journey_id")
+  title      String   @db.VarChar(200)
+  isAchieved Boolean  @default(false) @map("is_achieved")
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  journey LearningJourney @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+
+  @@index([journeyId], map: "ix_learning_goals_journey_id")
+  @@map("learning_goals")
+}
+
+model Milestone {
+  id          Int       @id @default(autoincrement())
+  journeyId   Int       @map("journey_id")
+  title       String    @db.VarChar(200)
+  description String    @default("") @db.Text
+  isCompleted Boolean   @default(false) @map("is_completed")
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  evidenceUrl String?   @map("evidence_url") @db.VarChar(512)
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  journey LearningJourney @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  notes   LearningNote[]
+
+  @@index([journeyId], map: "ix_milestones_journey_id")
+  @@map("milestones")
+}
+
+model LearningNote {
+  id          Int      @id @default(autoincrement())
+  journeyId   Int      @map("journey_id")
+  milestoneId Int?     @map("milestone_id")
+  content     String   @db.Text
+  imageUrl    String?  @map("image_url") @db.VarChar(512)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  journey   LearningJourney @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  milestone Milestone?      @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+
+  @@index([journeyId], map: "ix_learning_notes_journey_id")
+  @@map("learning_notes")
+}
+
+model Challenge {
+  id          Int      @id @default(autoincrement())
+  hobbyId     Int      @map("hobby_id")
+  communityId Int?     @map("community_id")
+  createdBy   Int?     @map("created_by")
+  title       String   @db.VarChar(180)
+  slug        String   @unique @db.VarChar(180)
+  description String   @default("") @db.Text
+  coverUrl    String?  @map("cover_url") @db.VarChar(512)
+  howItWorks  Json     @default("[]") @map("how_it_works")
+  startDate   DateTime @map("start_date") @db.Date
+  endDate     DateTime @map("end_date") @db.Date
+  isFeatured  Boolean  @default(false) @map("is_featured")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  hobby           Hobby                  @relation(fields: [hobbyId], references: [id], onDelete: Cascade)
+  community       Community?             @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  creator         User?                  @relation("ChallengeCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+  participants    ChallengeParticipant[]
+  submissions     ChallengeSubmission[]
+  savedChallenges SavedChallenge[]
+
+  @@index([hobbyId], map: "ix_challenges_hobby_id")
+  @@index([communityId], map: "ix_challenges_community_id")
+  @@index([slug], map: "ix_challenges_slug")
+  @@map("challenges")
+}
+
+model ChallengeParticipant {
+  id          Int       @id @default(autoincrement())
+  challengeId Int       @map("challenge_id")
+  userId      Int       @map("user_id")
+  status      String    @default("joined") @db.VarChar(20)
+  joinedAt    DateTime  @default(now()) @map("joined_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, userId], map: "uq_challenge_participant")
+  @@index([challengeId], map: "ix_challenge_participants_challenge_id")
+  @@index([userId], map: "ix_challenge_participants_user_id")
+  @@map("challenge_participants")
+}
+
+model ChallengeSubmission {
+  id          Int      @id @default(autoincrement())
+  challengeId Int      @map("challenge_id")
+  userId      Int      @map("user_id")
+  notes       String   @db.Text
+  mediaUrl    String?  @map("media_url") @db.VarChar(512)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([challengeId], map: "ix_challenge_submissions_challenge_id")
+  @@index([userId], map: "ix_challenge_submissions_user_id")
+  @@map("challenge_submissions")
+}
+
+model Resource {
+  id           Int      @id @default(autoincrement())
+  authorId     Int      @map("author_id")
+  hobbyId      Int      @map("hobby_id")
+  communityId  Int?     @map("community_id")
+  title        String   @db.VarChar(200)
+  description  String   @default("") @db.Text
+  resourceType String   @default("article") @map("resource_type") @db.VarChar(32)
+  externalUrl  String   @map("external_url") @db.VarChar(512)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  author         User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  hobby          Hobby           @relation(fields: [hobbyId], references: [id], onDelete: Cascade)
+  community      Community?      @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  savedResources SavedResource[]
+
+  @@index([authorId], map: "ix_resources_author_id")
+  @@index([hobbyId], map: "ix_resources_hobby_id")
+  @@index([communityId], map: "ix_resources_community_id")
+  @@map("resources")
+}
+
+model Conversation {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  members  ConversationMember[]
+  messages Message[]
+
+  @@map("conversations")
+}
+
+model ConversationMember {
+  id             Int       @id @default(autoincrement())
+  conversationId Int       @map("conversation_id")
+  userId         Int       @map("user_id")
+  lastReadAt     DateTime? @map("last_read_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId], map: "uq_conversation_member")
+  @@index([conversationId], map: "ix_conversation_members_conversation_id")
+  @@index([userId], map: "ix_conversation_members_user_id")
+  @@map("conversation_members")
+}
+
+model Message {
+  id             Int      @id @default(autoincrement())
+  conversationId Int      @map("conversation_id")
+  senderId       Int      @map("sender_id")
+  body           String   @default("") @db.Text
+  attachmentUrl  String?  @map("attachment_url") @db.VarChar(512)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId], map: "ix_messages_conversation_id")
+  @@index([senderId], map: "ix_messages_sender_id")
+  @@index([createdAt], map: "ix_messages_created_at")
+  @@map("messages")
+}
+
+model Notification {
+  id               Int      @id @default(autoincrement())
+  recipientId      Int      @map("recipient_id")
+  actorId          Int?     @map("actor_id")
+  notificationType String   @map("notification_type") @db.VarChar(40)
+  entityType       String?  @map("entity_type") @db.VarChar(40)
+  entityId         Int?     @map("entity_id")
+  summary          String   @db.VarChar(300)
+  isRead           Boolean  @default(false) @map("is_read")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  recipient User  @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor     User? @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([recipientId], map: "ix_notifications_recipient_id")
+  @@index([isRead], map: "ix_notifications_is_read")
+  @@index([createdAt], map: "ix_notifications_created_at")
+  @@map("notifications")
+}
+
+model SavedPost {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  postId    Int      @map("post_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId], map: "uq_saved_post")
+  @@index([userId], map: "ix_saved_posts_user_id")
+  @@index([postId], map: "ix_saved_posts_post_id")
+  @@map("saved_posts")
+}
+
+model SavedResource {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  resourceId Int      @map("resource_id")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, resourceId], map: "uq_saved_resource")
+  @@index([userId], map: "ix_saved_resources_user_id")
+  @@index([resourceId], map: "ix_saved_resources_resource_id")
+  @@map("saved_resources")
+}
+
+model SavedChallenge {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  challengeId Int      @map("challenge_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, challengeId], map: "uq_saved_challenge")
+  @@index([userId], map: "ix_saved_challenges_user_id")
+  @@index([challengeId], map: "ix_saved_challenges_challenge_id")
+  @@map("saved_challenges")
+}
+
+model Report {
+  id             Int       @id @default(autoincrement())
+  reporterId     Int       @map("reporter_id")
+  targetType     String    @map("target_type") @db.VarChar(24)
+  targetId       Int       @map("target_id")
+  communityId    Int?      @map("community_id")
+  reason         String    @db.VarChar(120)
+  details        String    @default("") @db.Text
+  status         String    @default("pending") @db.VarChar(24)
+  reviewedBy     Int?      @map("reviewed_by")
+  resolutionNote String    @default("") @map("resolution_note") @db.Text
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz(6)
+
+  reporter  User       @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reviewer  User?      @relation("ReportReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  community Community? @relation(fields: [communityId], references: [id], onDelete: SetNull)
+
+  @@index([status], map: "ix_reports_status")
+  @@map("reports")
+}
+
+model HobbySpace {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  name        String   @db.VarChar(120)
+  slug        String   @db.VarChar(140)
+  description String   @default("") @db.Text
+  coverUrl    String?  @map("cover_url") @db.VarChar(512)
+  icon        String   @default("sparkles") @db.VarChar(64)
+  startedAt   DateTime @default(dbgenerated("CURRENT_DATE")) @map("started_at") @db.Date
+  visibility  String   @default("private") @db.VarChar(20)
+  tags        Json     @default("[]")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  owner    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projects Project[]
+  records  HobbyRecord[]
+  journeys LearningJourney[]
+
+  @@index([userId], map: "ix_hobby_spaces_user_id")
+  @@index([slug], map: "ix_hobby_spaces_slug")
+  @@index([visibility], map: "ix_hobby_spaces_visibility")
+  @@map("hobby_spaces")
+}
+
+model Project {
+  id           Int      @id @default(autoincrement())
+  hobbySpaceId Int      @map("hobby_space_id")
+  userId       Int      @map("user_id")
+  title        String   @db.VarChar(180)
+  description  String   @default("") @db.Text
+  coverUrl     String?  @map("cover_url") @db.VarChar(512)
+  status       String   @default("active") @db.VarChar(20)
+  visibility   String   @default("private") @db.VarChar(20)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  hobbySpace HobbySpace    @relation(fields: [hobbySpaceId], references: [id], onDelete: Cascade)
+  owner      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  records    HobbyRecord[]
+
+  @@index([hobbySpaceId], map: "ix_projects_hobby_space_id")
+  @@index([userId], map: "ix_projects_user_id")
+  @@index([visibility], map: "ix_projects_visibility")
+  @@map("projects")
+}
+
+model CustomTag {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  name      String   @db.VarChar(64)
+  slug      String   @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recordTags RecordTag[]
+
+  @@unique([userId, slug], map: "uq_user_custom_tag")
+  @@index([userId], map: "ix_custom_tags_user_id")
+  @@index([slug], map: "ix_custom_tags_slug")
+  @@map("custom_tags")
+}
+
+model RecordTag {
+  id       Int @id @default(autoincrement())
+  recordId Int @map("record_id")
+  tagId    Int @map("tag_id")
+
+  record HobbyRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  tag    CustomTag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([recordId, tagId], map: "uq_record_tag_pair")
+  @@index([recordId], map: "ix_record_tags_record_id")
+  @@index([tagId], map: "ix_record_tags_tag_id")
+  @@map("record_tags")
+}
+
+model HobbyRecord {
+  id           Int      @id @default(autoincrement())
+  hobbySpaceId Int      @map("hobby_space_id")
+  projectId    Int?     @map("project_id")
+  userId       Int      @map("user_id")
+  title        String   @default("") @db.VarChar(200)
+  notes        String   @default("") @db.Text
+  recordType   String?  @map("record_type") @db.VarChar(40)
+  externalLink String?  @map("external_link") @db.VarChar(512)
+  activityDate DateTime @default(dbgenerated("CURRENT_DATE")) @map("activity_date") @db.Date
+  visibility   String   @default("private") @db.VarChar(20)
+  isRemoved    Boolean  @default(false) @map("is_removed")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  hobbySpace   HobbySpace      @relation(fields: [hobbySpaceId], references: [id], onDelete: Cascade)
+  project      Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  owner        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media        RecordMedia[]
+  recordTags   RecordTag[]
+  likes        RecordLike[]
+  comments     RecordComment[]
+  savedRecords SavedRecord[]
+
+  @@index([hobbySpaceId], map: "ix_hobby_records_hobby_space_id")
+  @@index([projectId], map: "ix_hobby_records_project_id")
+  @@index([userId], map: "ix_hobby_records_user_id")
+  @@index([activityDate], map: "ix_hobby_records_activity_date")
+  @@index([visibility], map: "ix_hobby_records_visibility")
+  @@index([createdAt], map: "ix_hobby_records_created_at")
+  @@map("hobby_records")
+}
+
+model RecordMedia {
+  id        Int      @id @default(autoincrement())
+  recordId  Int      @map("record_id")
+  provider  String   @default("local") @db.VarChar(24)
+  publicId  String?  @map("public_id") @db.VarChar(255)
+  mediaType String   @map("media_type") @db.VarChar(16)
+  url       String   @db.VarChar(512)
+  mimeType  String   @map("mime_type") @db.VarChar(128)
+  format    String?  @db.VarChar(32)
+  fileSize  Int      @default(0) @map("file_size")
+  width     Int?
+  height    Int?
+  duration  Float?
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  record HobbyRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  @@index([recordId], map: "ix_record_media_record_id")
+  @@index([publicId], map: "ix_record_media_public_id")
+  @@map("record_media")
+}
+
+model RecordLike {
+  id        Int      @id @default(autoincrement())
+  recordId  Int      @map("record_id")
+  userId    Int      @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  record HobbyRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([recordId, userId], map: "uq_record_like_user")
+  @@index([recordId], map: "ix_record_likes_record_id")
+  @@index([userId], map: "ix_record_likes_user_id")
+  @@map("record_likes")
+}
+
+model RecordComment {
+  id        Int      @id @default(autoincrement())
+  recordId  Int      @map("record_id")
+  authorId  Int      @map("author_id")
+  parentId  Int?     @map("parent_id")
+  body      String   @db.Text
+  isRemoved Boolean  @default(false) @map("is_removed")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  record  HobbyRecord     @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  author  User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent  RecordComment?  @relation("RecordCommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies RecordComment[] @relation("RecordCommentReplies")
+
+  @@index([recordId], map: "ix_record_comments_record_id")
+  @@index([authorId], map: "ix_record_comments_author_id")
+  @@index([parentId], map: "ix_record_comments_parent_id")
+  @@map("record_comments")
+}
+
+model SavedRecord {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  recordId  Int      @map("record_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  record HobbyRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, recordId], map: "uq_saved_record")
+  @@index([userId], map: "ix_saved_records_user_id")
+  @@index([recordId], map: "ix_saved_records_record_id")
+  @@map("saved_records")
+}
