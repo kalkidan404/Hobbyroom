@@ -245,6 +245,12 @@ usersRouter.get('/:username', optionalAuth, async (req: AuthenticatedRequest, re
       return errorResponse(res, 'FORBIDDEN', 'Only followers can view this profile.', 403);
     }
 
+    const allowedVisibilities = isOwn
+      ? ['private', 'followers', 'public']
+      : isFollowing
+        ? ['public', 'followers']
+        : ['public'];
+
     const [
       followerCount,
       followingCount,
@@ -256,7 +262,13 @@ usersRouter.get('/:username', optionalAuth, async (req: AuthenticatedRequest, re
     ] = await Promise.all([
       prisma.follow.count({ where: { followingId: target.id } }),
       prisma.follow.count({ where: { followerId: target.id } }),
-      prisma.post.count({ where: { authorId: target.id, isRemoved: false } }),
+      prisma.post.count({
+        where: {
+          authorId: target.id,
+          isRemoved: false,
+          ...(isOwn ? {} : { visibility: { in: allowedVisibilities } }),
+        },
+      }),
       prisma.learningJourney.findMany({
         where: { userId: target.id, ...(isOwn ? {} : { visibility: 'public' }) },
         include: { user: { include: { profile: true } }, hobby: true, milestones: true },
@@ -274,7 +286,7 @@ usersRouter.get('/:username', optionalAuth, async (req: AuthenticatedRequest, re
         },
       }),
       prisma.hobbySpace.findMany({
-        where: { userId: target.id, ...(isOwn ? {} : { visibility: 'public' }) },
+        where: { userId: target.id, visibility: { in: allowedVisibilities } },
         include: {
           owner: { include: { profile: true } },
           records: { select: { visibility: true, isRemoved: true } },
@@ -362,6 +374,14 @@ usersRouter.get('/:username/activity', optionalAuth, async (req: AuthenticatedRe
       isRemoved: false,
       visibility: { in: allowedVisibilities },
       hobbySpace: { is: { visibility: { in: allowedVisibilities } } },
+      AND: [
+        {
+          OR: [
+            { projectId: null },
+            { project: { is: { visibility: { in: allowedVisibilities } } } },
+          ],
+        },
+      ],
     };
 
     const [spaces, projectGroups, recordAgg, allDates, yearSpaceGroups] = await Promise.all([

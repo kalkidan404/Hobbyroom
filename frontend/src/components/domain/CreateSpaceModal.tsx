@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ImagePlus, X } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input, Select, Textarea } from '../ui/Input';
-import { api, getApiError } from '../../services/api';
+import { api, getApiError, uploadMediaFile } from '../../services/api';
 
 const SUGGESTIONS = [
   'Watercolour Painting',
@@ -11,9 +12,6 @@ const SUGGESTIONS = [
   'Learning French',
   'Guitar',
   'Baking',
-  'Building Mechanical Keyboards',
-  'Gardening',
-  'Pottery',
 ];
 
 export function CreateSpaceModal({
@@ -26,8 +24,8 @@ export function CreateSpaceModal({
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [startedAt, setStartedAt] = useState(() => new Date().toISOString().slice(0, 10));
-  const [tags, setTags] = useState('');
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [visibility, setVisibility] = useState<'private' | 'public' | 'followers'>('private');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -36,8 +34,7 @@ export function CreateSpaceModal({
       api.post('/spaces', {
         name,
         description,
-        started_at: startedAt,
-        tags,
+        cover_url: coverUrl,
         visibility,
       }),
     onSuccess: () => {
@@ -46,12 +43,28 @@ export function CreateSpaceModal({
       queryClient.invalidateQueries({ queryKey: ['my-activity'] });
       setName('');
       setDescription('');
-      setTags('');
+      setCoverUrl(null);
       setErrorMsg('');
       onClose();
     },
     onError: (err) => setErrorMsg(getApiError(err)),
   });
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setErrorMsg('');
+    try {
+      const uploaded = await uploadMediaFile(file, 'hobby-spaces');
+      setCoverUrl(uploaded.url);
+    } catch (err) {
+      setErrorMsg(getApiError(err, 'Cover upload failed.'));
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
 
   return (
     <Modal open={open} onClose={onClose} title="Create a Hobby Space">
@@ -69,10 +82,10 @@ export function CreateSpaceModal({
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g., Watercolour Painting, Building Mechanical Keyboards"
+            placeholder="e.g., Watercolour Painting, Building Keyboards"
           />
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {SUGGESTIONS.slice(0, 5).map((s) => (
+            {SUGGESTIONS.map((s) => (
               <button
                 key={s}
                 type="button"
@@ -86,7 +99,9 @@ export function CreateSpaceModal({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-bold text-muted">Description</label>
+          <label className="mb-1 block text-xs font-bold text-muted">
+            Description (optional)
+          </label>
           <Textarea
             rows={3}
             value={description}
@@ -95,37 +110,42 @@ export function CreateSpaceModal({
           />
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-bold text-muted">Start date</label>
-            <Input
-              type="date"
-              value={startedAt}
-              onChange={(e) => setStartedAt(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-bold text-muted">Privacy</label>
-            <Select
-              value={visibility}
-              onChange={(e) =>
-                setVisibility(e.target.value as 'private' | 'public' | 'followers')
-              }
-            >
-              <option value="private">Private (only you)</option>
-              <option value="followers">Followers only</option>
-              <option value="public">Public (discoverable)</option>
-            </Select>
-          </div>
+        <div>
+          <label className="mb-1 block text-xs font-bold text-muted">
+            Cover image (optional)
+          </label>
+          {coverUrl ? (
+            <div className="relative h-28 overflow-hidden rounded-xl border border-edge">
+              <img src={coverUrl} alt="Cover preview" className="h-full w-full object-cover" />
+              <button
+                type="button"
+                onClick={() => setCoverUrl(null)}
+                className="absolute right-2 top-2 flex size-6 cursor-pointer items-center justify-center rounded-full bg-night text-blossom"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          ) : (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-edge bg-wash px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-elevated">
+              <ImagePlus className="size-4" />
+              <span>{uploading ? 'Uploading…' : 'Upload cover image'}</span>
+              <input type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} />
+            </label>
+          )}
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-bold text-muted">Tags (optional)</label>
-          <Input
-            value={tags}
-            onChange={(e) => setTags(e.target.value)}
-            placeholder="sketchbook, botanical, daily-practice"
-          />
+          <label className="mb-1 block text-xs font-bold text-muted">Privacy</label>
+          <Select
+            value={visibility}
+            onChange={(e) =>
+              setVisibility(e.target.value as 'private' | 'public' | 'followers')
+            }
+          >
+            <option value="private">Private (only you)</option>
+            <option value="followers">Followers only</option>
+            <option value="public">Public (discoverable)</option>
+          </Select>
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
@@ -134,7 +154,7 @@ export function CreateSpaceModal({
           </Button>
           <Button
             variant="primary"
-            disabled={!name.trim() || createMutation.isPending}
+            disabled={!name.trim() || uploading || createMutation.isPending}
             onClick={() => createMutation.mutate()}
           >
             {createMutation.isPending ? 'Creating…' : 'Create Hobby Space'}

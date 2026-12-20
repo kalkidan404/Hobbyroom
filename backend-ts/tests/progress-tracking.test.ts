@@ -127,8 +127,23 @@ function matchesRecordWhere(r: MemRecord, where: Record<string, unknown>): boole
       }
     }
   }
+  if (Array.isArray(where.AND)) {
+    for (const sub of where.AND) {
+      if (!matchesRecordWhere(r, sub as Record<string, unknown>)) return false;
+    }
+  }
   if (Array.isArray(where.OR)) {
     const qMatch = where.OR.some((clause: Record<string, unknown>) => {
+      if (clause.projectId === null) return r.projectId === null;
+      if (clause.project && typeof clause.project === 'object') {
+        if (r.projectId === null) return false;
+        const proj = mem.projects.find((p) => p.id === r.projectId);
+        const visCond = (clause.project as { is?: { visibility?: string | { in?: string[] } } }).is?.visibility;
+        if (!proj || !visCond) return false;
+        if (typeof visCond === 'string') return proj.visibility === visCond;
+        if (visCond.in) return visCond.in.includes(proj.visibility);
+        return false;
+      }
       if (clause.title && typeof clause.title === 'object') {
         const needle = String((clause.title as { contains?: string }).contains || '').toLowerCase();
         return r.title.toLowerCase().includes(needle);
@@ -163,6 +178,7 @@ vi.mock('../src/lib/prisma.js', () => {
     },
     blockedUser: {
       findMany: vi.fn(async () => mem.blocks),
+      findFirst: vi.fn(async () => null),
     },
     hobbySpace: {
       findUnique: vi.fn(async ({ where }: { where: { id: number } }) => {

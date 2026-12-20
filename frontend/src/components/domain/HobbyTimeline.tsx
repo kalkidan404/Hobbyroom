@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownUp, Calendar, Plus } from 'lucide-react';
+import { ArrowDownUp, Calendar, Plus, SlidersHorizontal } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Input';
@@ -32,6 +32,7 @@ export function HobbyTimeline({
   const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
   const [records, setRecords] = useState<HobbyRecord[]>([]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   // Reset to page 1 when filters or sort change
   useEffect(() => {
@@ -89,57 +90,11 @@ export function HobbyTimeline({
 
   return (
     <div className="space-y-4">
-      <Card className="p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[140px] flex-1">
-            <label className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
-              Tag
-            </label>
-            <Input
-              value={tagFilter}
-              onChange={(e) => setTagFilter(e.target.value)}
-              placeholder="Filter by tag…"
-            />
-          </div>
-
-          <div className="w-36">
-            <label className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
-              Type
-            </label>
-            <Select value={recordType} onChange={(e) => setRecordType(e.target.value)}>
-              <option value="">All types</option>
-              <option value="practice">Practice</option>
-              <option value="creation">Creation</option>
-              <option value="experiment">Experiment</option>
-              <option value="reflection">Reflection</option>
-              <option value="discovery">Discovery</option>
-            </Select>
-          </div>
-
-          <div className="w-36">
-            <label className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
-              From
-            </label>
-            <Input
-              type="date"
-              value={dateFrom}
-              disabled={Boolean(selectedDate)}
-              onChange={(e) => setDateFrom(e.target.value)}
-            />
-          </div>
-
-          <div className="w-36">
-            <label className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
-              To
-            </label>
-            <Input
-              type="date"
-              value={dateTo}
-              disabled={Boolean(selectedDate)}
-              onChange={(e) => setDateTo(e.target.value)}
-            />
-          </div>
-
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-muted">
+            {total} {total === 1 ? 'entry' : 'entries'}
+          </span>
           <Button
             variant="outline"
             size="sm"
@@ -148,35 +103,92 @@ export function HobbyTimeline({
             <ArrowDownUp className="size-3.5" />
             {sort === 'newest' ? 'Newest first' : 'Oldest first'}
           </Button>
+          <Button
+            variant={filtersOpen ? 'soft' : 'outline'}
+            size="sm"
+            onClick={() => setFiltersOpen((v) => !v)}
+          >
+            <SlidersHorizontal className="size-3.5" /> Filter
+          </Button>
         </div>
 
-        {selectedDate && (
-          <div className="mt-3 flex items-center justify-between rounded-xl border border-edge bg-wash px-3.5 py-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-bold text-ink">
-              <Calendar className="size-3.5" />
-              Filtered to {formatCalendarDate(selectedDate)}
-            </span>
-            <button
-              type="button"
-              onClick={onClearSelectedDate}
-              className="cursor-pointer font-bold text-muted hover:text-ink"
-            >
-              Show all dates
-            </button>
-          </div>
-        )}
-      </Card>
-
-      <div className="flex items-center justify-between text-xs font-bold text-muted">
-        <span>
-          {total} {total === 1 ? 'entry' : 'entries'} in timeline
-        </span>
         {isOwner && (
           <Button variant="primary" size="sm" onClick={onAddRecord}>
             <Plus className="size-4" /> Add record
           </Button>
         )}
       </div>
+
+      {filtersOpen && (
+        <Card className="p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[140px] flex-1">
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
+                Tag
+              </label>
+              <Input
+                value={tagFilter}
+                onChange={(e) => setTagFilter(e.target.value)}
+                placeholder="Filter by tag…"
+              />
+            </div>
+
+            <div className="w-36">
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
+                Type
+              </label>
+              <Select value={recordType} onChange={(e) => setRecordType(e.target.value)}>
+                <option value="">All types</option>
+                <option value="practice">Practice</option>
+                <option value="creation">Creation</option>
+                <option value="experiment">Experiment</option>
+                <option value="reflection">Reflection</option>
+                <option value="discovery">Discovery</option>
+              </Select>
+            </div>
+
+            <div className="w-36">
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
+                From
+              </label>
+              <Input
+                type="date"
+                value={dateFrom}
+                disabled={Boolean(selectedDate)}
+                onChange={(e) => setDateFrom(e.target.value)}
+              />
+            </div>
+
+            <div className="w-36">
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
+                To
+              </label>
+              <Input
+                type="date"
+                value={dateTo}
+                disabled={Boolean(selectedDate)}
+                onChange={(e) => setDateTo(e.target.value)}
+              />
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {selectedDate && (
+        <div className="flex items-center justify-between rounded-xl border border-edge bg-wash px-3.5 py-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-bold text-ink">
+            <Calendar className="size-3.5" />
+            Showing entries from {formatCalendarDate(selectedDate)}
+          </span>
+          <button
+            type="button"
+            onClick={onClearSelectedDate}
+            className="cursor-pointer font-bold text-muted hover:text-ink"
+          >
+            Show all dates
+          </button>
+        </div>
+      )}
 
       {isLoading && records.length === 0 ? (
         <Card className="p-8 text-center text-sm text-muted">Loading timeline…</Card>

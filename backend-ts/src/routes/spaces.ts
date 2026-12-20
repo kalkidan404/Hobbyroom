@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { type AuthenticatedRequest, optionalAuth, requireAuth } from '../middleware/auth.js';
-import { deleteMediaAsset } from '../services/storage.js';
+import { deleteMediaAsset, normalizeStoredCloudinaryUrl } from '../services/storage.js';
 import { created, errorResponse, ok } from '../utils/responses.js';
 import { createNotification } from '../utils/notifications.js';
 import {
@@ -93,11 +93,36 @@ async function allowedVisibilitiesFor(
   return ['public'];
 }
 
+async function canViewOwnerProfile(
+  ownerId: number,
+  currentUserId: number | null,
+): Promise<boolean> {
+  if (currentUserId !== null && currentUserId === ownerId) return true;
+  if (await isBlockedBetween(currentUserId, ownerId)) return false;
+
+  const owner = await prisma.user.findUnique({
+    where: { id: ownerId },
+    select: {
+      isActive: true,
+      isSuspended: true,
+      profile: { select: { profileVisibility: true } },
+    },
+  });
+  if (!owner || !owner.isActive || owner.isSuspended) return false;
+  const profileVis = owner.profile?.profileVisibility ?? 'public';
+  if (profileVis === 'private') return false;
+  if (profileVis === 'followers') {
+    return currentUserId !== null ? isFollowing(currentUserId, ownerId) : false;
+  }
+  return true;
+}
+
 async function canViewSpace(
   space: { userId: number; visibility: string },
   currentUserId: number | null,
 ): Promise<boolean> {
   if (currentUserId !== null && currentUserId === space.userId) return true;
+  if (!(await canViewOwnerProfile(space.userId, currentUserId))) return false;
   if (space.visibility === 'public') return true;
   if (space.visibility === 'followers' && currentUserId !== null) {
     return isFollowing(currentUserId, space.userId);
@@ -124,12 +149,22 @@ export async function canViewRecord(
     visibility: string;
     isRemoved: boolean;
     hobbySpace: { userId: number; visibility: string };
+    project?: { visibility: string } | null;
   },
   currentUserId: number | null,
 ): Promise<boolean> {
   if (record.isRemoved) return false;
   if (currentUserId !== null && currentUserId === record.userId) return true;
   if (!(await canViewSpace(record.hobbySpace, currentUserId))) return false;
+  if (
+    record.project &&
+    !(await canViewProject(
+      { userId: record.userId, visibility: record.project.visibility, hobbySpace: record.hobbySpace },
+      currentUserId,
+    ))
+  ) {
+    return false;
+  }
   if (record.visibility === 'public') return true;
   if (record.visibility === 'followers' && currentUserId !== null) {
     return isFollowing(currentUserId, record.userId);
@@ -163,7 +198,7 @@ async function syncRecordTags(recordId: number, userId: number, rawTags: unknown
 
 export const RECORD_INCLUDE = {
   hobbySpace: { select: { id: true, name: true, userId: true, visibility: true } },
-  project: { select: { id: true, title: true } },
+  project: { select: { id: true, title: true, visibility: true } },
   owner: { include: { profile: true } },
   media: { orderBy: { sortOrder: 'asc' as const } },
   recordTags: { include: { tag: true } },
@@ -219,7 +254,13 @@ spacesRouter.get('/spaces/public', optionalAuth, async (req: AuthenticatedReques
     const where = {
       visibility: 'public',
       ...(blockedIds.length > 0 ? { userId: { notIn: blockedIds } } : {}),
-      owner: { is: { isActive: true, isSuspended: false } },
+      owner: {
+        is: {
+          isActive: true,
+          isSuspended: false,
+          NOT: { profile: { is: { profileVisibility: { in: ['private', 'followers'] } } } },
+        },
+      },
       ...(q
         ? {
             OR: [
@@ -275,7 +316,7 @@ spacesRouter.post('/spaces', requireAuth, async (req: AuthenticatedRequest, res,
         name: name.slice(0, 120),
         slug: slugify(name).slice(0, 140),
         description: String(body.description || '').trim(),
-        coverUrl: body.cover_url || null,
+        coverUrl: normalizeStoredCloudinaryUrl(body.cover_url),
         icon: String(body.icon || 'sparkles').trim().slice(0, 64),
         startedAt: parseDate(body.started_at),
         visibility,
@@ -450,6 +491,14 @@ spacesRouter.get('/spaces/:id/activity', optionalAuth, async (req: Authenticated
       hobbySpaceId: space.id,
       isRemoved: false,
       visibility: { in: visibilities },
+      AND: [
+        {
+          OR: [
+            { projectId: null },
+            { project: { is: { visibility: { in: visibilities } } } },
+          ],
+        },
+      ],
     };
 
     const [projectGroups, recordAgg, allDates, yearGroups] = await Promise.all([
@@ -546,7 +595,7 @@ spacesRouter.put('/spaces/:id', requireAuth, async (req: AuthenticatedRequest, r
       data: {
         ...(nextName ? { name: nextName, slug: slugify(nextName).slice(0, 140) } : {}),
         ...('description' in body ? { description: String(body.description || '').trim() } : {}),
-        ...('cover_url' in body ? { coverUrl: body.cover_url || null } : {}),
+        ...('cover_url' in body ? { coverUrl: normalizeStoredCloudinaryUrl(body.cover_url) } : {}),
         ...(body.icon ? { icon: String(body.icon).trim().slice(0, 64) } : {}),
         ...(body.started_at ? { startedAt: parseDate(body.started_at) } : {}),
         ...(['private', 'public', 'followers'].includes(body.visibility)
@@ -636,10 +685,10 @@ spacesRouter.get('/projects', optionalAuth, async (req: AuthenticatedRequest, re
       if (!(await canViewSpace(space, currentUserId))) {
         return errorResponse(res, 'FORBIDDEN', 'This hobby space is private.', 403);
       }
-      const isOwner = currentUserId === space.userId;
+      const visibilities = await allowedVisibilitiesFor(space.userId, currentUserId);
       where = {
         hobbySpaceId: spaceId,
-        ...(isOwner ? {} : { visibility: 'public' }),
+        ...(currentUserId === space.userId ? {} : { visibility: { in: visibilities } }),
         ...searchFilter,
       };
     } else if (username) {
@@ -668,7 +717,13 @@ spacesRouter.get('/projects', optionalAuth, async (req: AuthenticatedRequest, re
         visibility: 'public',
         hobbySpace: { is: { visibility: 'public' } },
         ...(blockedIds.length > 0 ? { userId: { notIn: blockedIds } } : {}),
-        owner: { is: { isActive: true, isSuspended: false } },
+        owner: {
+          is: {
+            isActive: true,
+            isSuspended: false,
+            NOT: { profile: { is: { profileVisibility: { in: ['private', 'followers'] } } } },
+          },
+        },
         ...searchFilter,
       };
     } else {
@@ -721,7 +776,7 @@ spacesRouter.post('/projects', requireAuth, async (req: AuthenticatedRequest, re
 
     const visibility = ['private', 'public', 'followers'].includes(body.visibility)
       ? String(body.visibility)
-      : space.visibility;
+      : 'private';
     const status = ['active', 'completed', 'paused'].includes(body.status)
       ? String(body.status)
       : 'active';
@@ -732,7 +787,7 @@ spacesRouter.post('/projects', requireAuth, async (req: AuthenticatedRequest, re
         userId: req.user!.id,
         title: title.slice(0, 180),
         description: String(body.description || '').trim(),
-        coverUrl: body.cover_url || null,
+        coverUrl: normalizeStoredCloudinaryUrl(body.cover_url),
         status,
         visibility,
       },
@@ -816,7 +871,7 @@ spacesRouter.put('/projects/:id', requireAuth, async (req: AuthenticatedRequest,
         ...(['private', 'public', 'followers'].includes(body.visibility)
           ? { visibility: body.visibility }
           : {}),
-        ...('cover_url' in body ? { coverUrl: body.cover_url || null } : {}),
+        ...('cover_url' in body ? { coverUrl: normalizeStoredCloudinaryUrl(body.cover_url) } : {}),
       },
       include: {
         hobbySpace: { select: { name: true } },
@@ -898,8 +953,21 @@ spacesRouter.get('/records', optionalAuth, async (req: AuthenticatedRequest, res
       where.hobbySpaceId = spaceId;
       if (currentUserId !== space.userId) {
         where.visibility = { in: visibilities };
+        where.AND = [
+          ...(Array.isArray(where.AND) ? where.AND : []),
+          { OR: [{ projectId: null }, { project: { is: { visibility: { in: visibilities } } } }] },
+        ];
       }
       if (projectId !== null && Number.isInteger(projectId)) {
+        if (currentUserId !== space.userId) {
+          const proj = await prisma.project.findUnique({
+            where: { id: projectId },
+            include: { hobbySpace: { select: { userId: true, visibility: true } } },
+          });
+          if (!proj || !(await canViewProject(proj, currentUserId))) {
+            return errorResponse(res, 'FORBIDDEN', 'This project is private or unavailable.', 403);
+          }
+        }
         where.projectId = projectId;
       }
     } else if (projectId !== null && Number.isInteger(projectId)) {
@@ -933,6 +1001,12 @@ spacesRouter.get('/records', optionalAuth, async (req: AuthenticatedRequest, res
       where.userId = target.id;
       where.visibility = { in: visibilities };
       where.hobbySpace = { is: { visibility: { in: visibilities } } };
+      if (!isOwn) {
+        where.AND = [
+          ...(Array.isArray(where.AND) ? where.AND : []),
+          { OR: [{ projectId: null }, { project: { is: { visibility: { in: visibilities } } } }] },
+        ];
+      }
     } else if (scope === 'mine' && currentUserId !== null) {
       where.userId = currentUserId;
     } else if (scope === 'following' && currentUserId !== null) {
@@ -946,10 +1020,31 @@ spacesRouter.get('/records', optionalAuth, async (req: AuthenticatedRequest, res
       where.userId = { in: followingIds };
       where.visibility = { in: ['public', 'followers'] };
       where.hobbySpace = { is: { visibility: { in: ['public', 'followers'] } } };
+      where.owner = {
+        is: {
+          isActive: true,
+          isSuspended: false,
+          NOT: { profile: { is: { profileVisibility: 'private' } } },
+        },
+      };
+      where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
+        { OR: [{ projectId: null }, { project: { is: { visibility: { in: ['public', 'followers'] } } } }] },
+      ];
     } else {
       where.visibility = 'public';
       where.hobbySpace = { is: { visibility: 'public' } };
-      where.owner = { is: { isActive: true, isSuspended: false } };
+      where.owner = {
+        is: {
+          isActive: true,
+          isSuspended: false,
+          NOT: { profile: { is: { profileVisibility: { in: ['private', 'followers'] } } } },
+        },
+      };
+      where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
+        { OR: [{ projectId: null }, { project: { is: { visibility: 'public' } } }] },
+      ];
     }
 
     if (recordType) {
@@ -1049,7 +1144,7 @@ spacesRouter.post('/records', requireAuth, async (req: AuthenticatedRequest, res
 
     const visibility = ['private', 'public', 'followers'].includes(body.visibility)
       ? String(body.visibility)
-      : space.visibility;
+      : 'private';
 
     const record = await prisma.hobbyRecord.create({
       data: {
@@ -1070,7 +1165,7 @@ spacesRouter.post('/records', requireAuth, async (req: AuthenticatedRequest, res
               provider: String(m.provider || 'local'),
               publicId: m.public_id ? String(m.public_id) : null,
               mediaType: String(m.media_type || 'image'),
-              url: String(m.url),
+              url: normalizeStoredCloudinaryUrl(String(m.url)) || String(m.url),
               mimeType: String(m.mime_type || 'image/jpeg'),
               format: m.format ? String(m.format) : null,
               fileSize: Number(m.file_size || 0),
@@ -1255,7 +1350,10 @@ spacesRouter.post('/records/:id/like', requireAuth, async (req: AuthenticatedReq
     const record = Number.isInteger(recordId)
       ? await prisma.hobbyRecord.findUnique({
           where: { id: recordId },
-          include: { hobbySpace: { select: { userId: true, visibility: true } } },
+          include: {
+            hobbySpace: { select: { userId: true, visibility: true } },
+            project: { select: { visibility: true } },
+          },
         })
       : null;
 
@@ -1319,7 +1417,10 @@ spacesRouter.get('/records/:id/comments', optionalAuth, async (req: Authenticate
     const record = Number.isInteger(recordId)
       ? await prisma.hobbyRecord.findUnique({
           where: { id: recordId },
-          include: { hobbySpace: { select: { userId: true, visibility: true } } },
+          include: {
+            hobbySpace: { select: { userId: true, visibility: true } },
+            project: { select: { visibility: true } },
+          },
         })
       : null;
 
@@ -1378,7 +1479,10 @@ spacesRouter.post('/records/:id/comments', requireAuth, async (req: Authenticate
     const record = Number.isInteger(recordId)
       ? await prisma.hobbyRecord.findUnique({
           where: { id: recordId },
-          include: { hobbySpace: { select: { userId: true, visibility: true } } },
+          include: {
+            hobbySpace: { select: { userId: true, visibility: true } },
+            project: { select: { visibility: true } },
+          },
         })
       : null;
 

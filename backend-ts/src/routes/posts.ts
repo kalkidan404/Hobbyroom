@@ -100,7 +100,13 @@ postsRouter.get('/posts', optionalAuth, async (req: AuthenticatedRequest, res, n
       ...(communityId !== undefined ? { communityId } : {}),
       ...(postType ? { postType } : {}),
       ...(blockedIds.length > 0 ? { authorId: { notIn: blockedIds } } : {}),
-      author: { is: { isActive: true, isSuspended: false } },
+      author: {
+        is: {
+          isActive: true,
+          isSuspended: false,
+          NOT: { profile: { is: { profileVisibility: { in: ['private', 'followers'] } } } },
+        },
+      },
     };
 
     const [total, posts] = await Promise.all([

@@ -12,7 +12,8 @@
     "test": "vitest run",
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
-    "prisma:seed": "tsx prisma/seed.ts"
+    "prisma:seed": "tsx prisma/seed.ts",
+    "media:remediate": "tsx src/scripts/remediate-cloudinary-media.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.6.0",

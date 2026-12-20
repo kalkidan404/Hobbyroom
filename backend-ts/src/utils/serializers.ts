@@ -23,6 +23,7 @@ import type {
   User,
   UserProfile,
 } from '@prisma/client';
+import { signCoverUrlIfNeeded, signMediaUrlIfNeeded } from '../services/storage.js';
 
 export type UserWithProfile = User & { profile: UserProfile | null };
 
@@ -132,7 +133,7 @@ export function serializeSpace(
     name: space.name,
     slug: space.slug,
     description: space.description,
-    cover_url: space.coverUrl,
+    cover_url: signCoverUrlIfNeeded(space.coverUrl),
     icon: space.icon,
     started_at: space.startedAt ? space.startedAt.toISOString().slice(0, 10) : null,
     visibility: space.visibility,
@@ -236,7 +237,7 @@ export function serializeProject(
     owner: project.owner ? serializeUserSummary(project.owner) : null,
     title: project.title,
     description: project.description,
-    cover_url: project.coverUrl,
+    cover_url: signCoverUrlIfNeeded(project.coverUrl),
     status: project.status,
     visibility: project.visibility,
     record_count: visibleRecords.length,
@@ -283,7 +284,7 @@ export function serializeRecord(
       provider: m.provider,
       public_id: m.publicId,
       media_type: m.mediaType,
-      url: m.url,
+      url: signMediaUrlIfNeeded(m.provider, m.publicId, m.url, m.mediaType),
       mime_type: m.mimeType,
       format: m.format,
       file_size: m.fileSize,

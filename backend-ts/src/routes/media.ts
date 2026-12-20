@@ -12,6 +12,7 @@ import {
   MediaStorageError,
   MediaValidationError,
   saveUploadedFile,
+  signMediaUrlIfNeeded,
 } from '../services/storage.js';
 import { created, errorResponse, ok } from '../utils/responses.js';
 
@@ -87,7 +88,10 @@ mediaRouter.post(
         folder,
       });
 
-      return created(res, meta);
+      return created(res, {
+        ...meta,
+        url: signMediaUrlIfNeeded(meta.provider, meta.public_id, meta.url, meta.media_type),
+      });
     } catch (err) {
       if (err instanceof MediaValidationError) {
         return errorResponse(res, 'VALIDATION_ERROR', err.message, 400);
@@ -217,7 +221,12 @@ mediaRouter.delete(
       }
 
       await prisma.recordMedia.delete({ where: { id: mediaRow.id } });
-      await deleteMediaAsset(mediaRow.provider, mediaRow.publicId, mediaRow.mediaType);
+      await deleteMediaAsset(
+        mediaRow.provider,
+        mediaRow.publicId,
+        mediaRow.mediaType,
+        mediaRow.url.includes('/authenticated/') ? 'authenticated' : 'upload',
+      );
 
       return ok(res, { deleted: true });
     } catch (err) {

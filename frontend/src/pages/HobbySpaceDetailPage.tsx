@@ -25,7 +25,7 @@ export function HobbySpaceDetailPage() {
   const { spaceId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState('timeline');
   const [recordModalOpen, setRecordModalOpen] = useState(false);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [activityYear, setActivityYear] = useState(() => new Date().getUTCFullYear());
@@ -216,8 +216,7 @@ export function HobbySpaceDetailPage() {
 
         <Tabs
           tabs={[
-            { id: 'overview', label: 'Overview' },
-            { id: 'timeline', label: 'Timeline', count: space.record_count },
+            { id: 'timeline', label: 'Journal & Timeline', count: space.record_count },
             { id: 'projects', label: 'Projects', count: space.project_count },
             { id: 'gallery', label: 'Gallery' },
             { id: 'milestones', label: 'Milestones' },
@@ -227,7 +226,7 @@ export function HobbySpaceDetailPage() {
           onChange={setTab}
         />
 
-        {tab === 'overview' && (
+        {tab === 'timeline' && (
           <div className="space-y-6">
             <ProgressOverview
               totalRecords={activityData?.total_records ?? space.record_count}
@@ -239,6 +238,10 @@ export function HobbySpaceDetailPage() {
             />
 
             <ContributionGraph
+              title="Hobby activity"
+              subtitle={`Counts each documented record by its activity date · ${
+                activityData?.total_records_in_year ?? 0
+              } in ${activityYear}`}
               year={activityYear}
               availableYears={activityData?.available_years ?? [activityYear]}
               onYearChange={(y) => {
@@ -253,58 +256,14 @@ export function HobbySpaceDetailPage() {
               isLoading={activityLoading}
             />
 
-            {selectedDate ? (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-editorial text-2xl font-medium text-ink">
-                    Activity on {formatCalendarDate(selectedDate)}
-                  </h3>
-                  <Button variant="outline" size="sm" onClick={() => setTab('timeline')}>
-                    View in Timeline
-                  </Button>
-                </div>
-                {dateRecordsLoading ? (
-                  <Card className="p-6 text-sm text-muted">Loading records for this date…</Card>
-                ) : selectedDateRecords.length === 0 ? (
-                  <Card className="p-6 text-sm text-muted">
-                    No documented records on {formatCalendarDate(selectedDate)}.
-                  </Card>
-                ) : (
-                  <div className="space-y-4">
-                    {selectedDateRecords.map((r) => (
-                      <RecordCard key={r.id} record={r} showAuthor={false} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : recentRecords.length > 0 ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-editorial text-2xl font-medium text-ink">
-                    Recent Entries
-                  </h3>
-                  <Button variant="outline" size="sm" onClick={() => setTab('timeline')}>
-                    Browse full timeline →
-                  </Button>
-                </div>
-                <div className="space-y-4">
-                  {recentRecords.map((r) => (
-                    <RecordCard key={r.id} record={r} showAuthor={false} />
-                  ))}
-                </div>
-              </div>
-            ) : null}
+            <HobbyTimeline
+              spaceId={space.id}
+              isOwner={space.is_owner}
+              selectedDate={selectedDate}
+              onClearSelectedDate={() => setSelectedDate(null)}
+              onAddRecord={() => setRecordModalOpen(true)}
+            />
           </div>
-        )}
-
-        {tab === 'timeline' && (
-          <HobbyTimeline
-            spaceId={space.id}
-            isOwner={space.is_owner}
-            selectedDate={selectedDate}
-            onClearSelectedDate={() => setSelectedDate(null)}
-            onAddRecord={() => setRecordModalOpen(true)}
-          />
         )}
 
         {tab === 'projects' && (

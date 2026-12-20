@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, FolderKanban, Globe, Lock, Plus } from 'lucide-react';
+import { BookOpen, FolderKanban, Globe, Lock, PenLine, Plus } from 'lucide-react';
 import { AppShell } from '../layouts/AppShell';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -92,16 +92,37 @@ export function YouPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {spaces.length > 0 && (
-              <Button variant="outline" onClick={() => setRecordModalOpen(true)}>
-                <Plus className="size-4" /> Add record
-              </Button>
-            )}
             <Button variant="primary" onClick={() => setSpaceModalOpen(true)}>
               <Plus className="size-4" /> New hobby space
             </Button>
           </div>
         </header>
+
+        {/* Prominent Substack-inspired Posting Prompt */}
+        <button
+          type="button"
+          onClick={() => (spaces.length > 0 ? setRecordModalOpen(true) : setSpaceModalOpen(true))}
+          className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl border border-edge bg-paper px-5 py-4 text-left transition-colors hover:bg-wash/50"
+        >
+          <div className="flex items-center gap-3.5">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-wash text-ink">
+              <PenLine className="size-4" />
+            </span>
+            <div>
+              <p className="font-editorial text-xl font-medium text-ink">
+                What have you been doing today?
+              </p>
+              <p className="text-xs text-muted">
+                {spaces.length > 0
+                  ? 'Add a photo, quick note, or practice session — private by default.'
+                  : 'Create your first Hobby Space to start documenting.'}
+              </p>
+            </div>
+          </div>
+          <span className="hidden rounded-lg bg-action px-3.5 py-2 text-xs font-bold text-on-action sm:inline-block">
+            {spaces.length > 0 ? 'Write entry' : 'Start a hobby'}
+          </span>
+        </button>
 
         <Tabs
           tabs={[

@@ -212,7 +212,13 @@ hobbiesRouter.get('/search', optionalAuth, async (req: AuthenticatedRequest, res
               ...(excludeUserIds.size > 0
                 ? { userId: { notIn: Array.from(excludeUserIds) } }
                 : {}),
-              owner: { is: { isActive: true, isSuspended: false } },
+              owner: {
+                is: {
+                  isActive: true,
+                  isSuspended: false,
+                  NOT: { profile: { is: { profileVisibility: { in: ['private', 'followers'] } } } },
+                },
+              },
               OR: [
                 { name: { contains: q, mode: 'insensitive' as const } },
                 { description: { contains: q, mode: 'insensitive' as const } },
@@ -236,14 +242,25 @@ hobbiesRouter.get('/search', optionalAuth, async (req: AuthenticatedRequest, res
               ...(excludeUserIds.size > 0
                 ? { userId: { notIn: Array.from(excludeUserIds) } }
                 : {}),
-              owner: { is: { isActive: true, isSuspended: false } },
-              OR: [
-                { title: { contains: q, mode: 'insensitive' as const } },
-                { notes: { contains: q, mode: 'insensitive' as const } },
+              owner: {
+                is: {
+                  isActive: true,
+                  isSuspended: false,
+                  NOT: { profile: { is: { profileVisibility: { in: ['private', 'followers'] } } } },
+                },
+              },
+              AND: [
+                { OR: [{ projectId: null }, { project: { is: { visibility: 'public' } } }] },
                 {
-                  recordTags: {
-                    some: { tag: { name: { contains: q, mode: 'insensitive' as const } } },
-                  },
+                  OR: [
+                    { title: { contains: q, mode: 'insensitive' as const } },
+                    { notes: { contains: q, mode: 'insensitive' as const } },
+                    {
+                      recordTags: {
+                        some: { tag: { name: { contains: q, mode: 'insensitive' as const } } },
+                      },
+                    },
+                  ],
                 },
               ],
             },
@@ -268,7 +285,13 @@ hobbiesRouter.get('/search', optionalAuth, async (req: AuthenticatedRequest, res
               ...(excludeUserIds.size > 0
                 ? { userId: { notIn: Array.from(excludeUserIds) } }
                 : {}),
-              owner: { is: { isActive: true, isSuspended: false } },
+              owner: {
+                is: {
+                  isActive: true,
+                  isSuspended: false,
+                  NOT: { profile: { is: { profileVisibility: { in: ['private', 'followers'] } } } },
+                },
+              },
               OR: [
                 { title: { contains: q, mode: 'insensitive' as const } },
                 { description: { contains: q, mode: 'insensitive' as const } },

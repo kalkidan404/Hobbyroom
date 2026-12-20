@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ImagePlus, Video, X } from 'lucide-react';
+import { ChevronDown, Globe, ImagePlus, Lock, Users, Video, X } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input, Select, Textarea } from '../ui/Input';
 import { ProgressBar } from '../ui/ProgressBar';
 import { api, getApiError, uploadMediaFile } from '../../services/api';
 import type { HobbySpace, PostMedia, Project } from '../../types';
+
+const DRAFT_STORAGE_KEY = 'hobbyroom_record_draft';
 
 export function CreateRecordModal({
   open,
@@ -34,6 +36,8 @@ export function CreateRecordModal({
   const [media, setMedia] = useState<Omit<PostMedia, 'id' | 'sort_order'>[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [draftNotice, setDraftNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const { data: spaces = [] } = useQuery<HobbySpace[]>({
@@ -41,6 +45,25 @@ export function CreateRecordModal({
     queryFn: async () => (await api.get('/spaces')).data.data,
     enabled: open,
   });
+
+  useEffect(() => {
+    if (!open) return;
+    try {
+      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (raw) {
+        const draft = JSON.parse(raw);
+        if (!title && !notes && media.length === 0) {
+          if (draft.title) setTitle(draft.title);
+          if (draft.notes) setNotes(draft.notes);
+          if (draft.spaceId && !defaultSpaceId) setSpaceId(String(draft.spaceId));
+          if (draft.visibility) setVisibility(draft.visibility);
+          if (Array.isArray(draft.media)) setMedia(draft.media);
+        }
+      }
+    } catch {
+      // ignore invalid draft JSON
+    }
+  }, [open, defaultSpaceId]);
 
   useEffect(() => {
     if (defaultSpaceId) {
@@ -71,22 +94,37 @@ export function CreateRecordModal({
         media,
       }),
     onSuccess: () => {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
       queryClient.invalidateQueries({ queryKey: ['records'] });
       queryClient.invalidateQueries({ queryKey: ['my-spaces'] });
       queryClient.invalidateQueries({ queryKey: ['space', spaceId] });
       queryClient.invalidateQueries({ queryKey: ['space-activity'] });
       queryClient.invalidateQueries({ queryKey: ['my-activity'] });
+      queryClient.invalidateQueries({ queryKey: ['profile-activity'] });
       if (projectId) queryClient.invalidateQueries({ queryKey: ['project', projectId] });
       setTitle('');
       setNotes('');
       setExternalLink('');
       setTags('');
       setMedia([]);
+      setDraftNotice('');
       setErrorMsg('');
       onClose();
     },
     onError: (err) => setErrorMsg(getApiError(err)),
   });
+
+  const handleSaveDraft = () => {
+    localStorage.setItem(
+      DRAFT_STORAGE_KEY,
+      JSON.stringify({ spaceId, title, notes, visibility, media }),
+    );
+    setDraftNotice('Draft saved locally.');
+    setTimeout(() => {
+      setDraftNotice('');
+      onClose();
+    }, 700);
+  };
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -108,60 +146,37 @@ export function CreateRecordModal({
     }
   };
 
+  const canSubmit = Boolean(spaceId && (title.trim() || notes.trim() || media.length > 0));
+
   return (
-    <Modal open={open} onClose={onClose} title="Add a Hobby Record">
+    <Modal open={open} onClose={onClose} title="What have you been doing today?" maxWidth="max-w-xl">
       <div className="space-y-4">
         {errorMsg && (
           <div className="rounded-xl border border-moon bg-wash px-3.5 py-2.5 text-xs font-bold text-ink">
             {errorMsg}
           </div>
         )}
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-bold text-muted">Hobby Space</label>
-            <Select value={spaceId} onChange={(e) => setSpaceId(e.target.value)}>
-              <option value="">Select a Hobby Space</option>
-              {spaces.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
+        {draftNotice && (
+          <div className="rounded-xl border border-edge bg-wash px-3.5 py-2 text-xs font-bold text-ink">
+            {draftNotice}
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-bold text-muted">
-              Project (optional)
-            </label>
-            <Select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-              <option value="">None (standalone record)</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
+        )}
 
         <div>
-          <label className="mb-1 block text-xs font-bold text-muted">Title (optional)</label>
           <Input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g., Wet-on-wet eucalyptus study"
+            placeholder="Title (optional) — e.g., Wet-on-wet eucalyptus study"
+            className="font-editorial text-lg"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-bold text-muted">
-            Notes, observations, or what you learned
-          </label>
           <Textarea
             rows={4}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Write freely — settings, techniques, mistakes, or wins…"
+            placeholder="Write a quick note, reflection, or what you tried today…"
           />
         </div>
 
@@ -188,88 +203,165 @@ export function CreateRecordModal({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-moon bg-wash px-3 py-2 text-xs font-bold text-ink hover:bg-decant/30">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-edge bg-wash px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-elevated">
             <ImagePlus className="size-4" />
-            <span>{uploading ? `Uploading ${uploadProgress}%…` : 'Attach photos'}</span>
+            <span>{uploading ? `Uploading ${uploadProgress}%…` : 'Add photos'}</span>
             <input type="file" accept="image/*" multiple className="hidden" onChange={handleUpload} />
           </label>
-          <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-moon bg-wash px-3 py-2 text-xs font-bold text-ink hover:bg-decant/30">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-edge bg-wash px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-elevated">
             <Video className="size-4" />
-            <span>Attach video</span>
+            <span>Add video</span>
             <input type="file" accept="video/*" className="hidden" onChange={handleUpload} />
           </label>
         </div>
 
         {uploading && <ProgressBar value={uploadProgress} />}
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs font-bold text-muted">Date</label>
-            <Input
-              type="date"
-              value={activityDate}
-              onChange={(e) => setActivityDate(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-bold text-muted">Type (optional)</label>
-            <Select value={recordType} onChange={(e) => setRecordType(e.target.value)}>
-              <option value="">Any</option>
-              <option value="practice">Practice</option>
-              <option value="creation">Creation</option>
-              <option value="experiment">Experiment</option>
-              <option value="reflection">Reflection</option>
-              <option value="discovery">Discovery</option>
-            </Select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-bold text-muted">Privacy</label>
-            <Select
-              value={visibility}
-              onChange={(e) =>
-                setVisibility(e.target.value as 'private' | 'public' | 'followers')
-              }
-            >
-              <option value="private">Private (only you)</option>
-              <option value="followers">Followers only</option>
-              <option value="public">Public</option>
-            </Select>
-          </div>
-        </div>
-
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-bold text-muted">Custom tags</label>
-            <Input
-              value={tags}
-              onChange={(e) => setTags(e.target.value)}
-              placeholder="sketchbook, pigment"
-            />
+            <label className="mb-1 block text-xs font-bold text-muted">Hobby Space</label>
+            <Select value={spaceId} onChange={(e) => setSpaceId(e.target.value)}>
+              <option value="">Select a Hobby Space</option>
+              {spaces.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-bold text-muted">
-              Link or resource (optional)
-            </label>
-            <Input
-              value={externalLink}
-              onChange={(e) => setExternalLink(e.target.value)}
-              placeholder="https://..."
-            />
+          {projects.length > 0 && (
+            <div>
+              <label className="mb-1 block text-xs font-bold text-muted">
+                Project (optional)
+              </label>
+              <Select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                <option value="">None (standalone entry)</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+        </div>
+
+        {/* Clear Visibility Choice */}
+        <div className="rounded-xl border border-edge bg-wash/50 p-3">
+          <p className="mb-2 text-xs font-bold text-muted">Who can see this?</p>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {(
+              [
+                { id: 'private', label: 'Private', sub: 'Only you', Icon: Lock },
+                { id: 'followers', label: 'Followers', sub: 'People following you', Icon: Users },
+                { id: 'public', label: 'Public', sub: 'Discover & profile', Icon: Globe },
+              ] as const
+            ).map(({ id, label, sub, Icon }) => {
+              const active = visibility === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setVisibility(id)}
+                  className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 text-left transition-colors ${
+                    active
+                      ? 'border-ink bg-paper text-ink'
+                      : 'border-transparent text-muted hover:bg-paper/60 hover:text-ink'
+                  }`}
+                >
+                  <Icon className="mt-0.5 size-3.5 shrink-0" />
+                  <div>
+                    <p className="text-xs font-bold">{label}</p>
+                    <p className="text-[11px] opacity-80">{sub}</p>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={!spaceId || (!title.trim() && !notes.trim() && media.length === 0) || createMutation.isPending || uploading}
-            onClick={() => createMutation.mutate()}
+        {/* Optional Details Toggle */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setShowMoreOptions((v) => !v)}
+            className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-muted hover:text-ink"
           >
-            {createMutation.isPending ? 'Saving…' : 'Save record'}
+            <ChevronDown
+              className={`size-3.5 transition-transform ${showMoreOptions ? 'rotate-180' : ''}`}
+            />
+            {showMoreOptions ? 'Hide optional details' : 'Date, tags, or link (optional)'}
+          </button>
+
+          {showMoreOptions && (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-muted">Activity date</label>
+                <Input
+                  type="date"
+                  value={activityDate}
+                  onChange={(e) => setActivityDate(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-muted">Type</label>
+                <Select value={recordType} onChange={(e) => setRecordType(e.target.value)}>
+                  <option value="">Any</option>
+                  <option value="practice">Practice</option>
+                  <option value="creation">Creation</option>
+                  <option value="experiment">Experiment</option>
+                  <option value="reflection">Reflection</option>
+                  <option value="discovery">Discovery</option>
+                </Select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-muted">Tags</label>
+                <Input
+                  value={tags}
+                  onChange={(e) => setTags(e.target.value)}
+                  placeholder="sketchbook, pigment"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-muted">External link</label>
+                <Input
+                  value={externalLink}
+                  onChange={(e) => setExternalLink(e.target.value)}
+                  placeholder="https://…"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge pt-3">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!title.trim() && !notes.trim() && media.length === 0}
+            onClick={handleSaveDraft}
+          >
+            Save draft
           </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!canSubmit || uploading || createMutation.isPending}
+              onClick={() => createMutation.mutate()}
+            >
+              {createMutation.isPending
+                ? 'Saving…'
+                : visibility === 'private'
+                  ? 'Save privately'
+                  : visibility === 'followers'
+                    ? 'Share with followers'
+                    : 'Publish entry'}
+            </Button>
+          </div>
         </div>
       </div>
     </Modal>
