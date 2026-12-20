@@ -286,7 +286,7 @@ export function HomePage() {
                 className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[9px] px-2.5 py-1 text-[11px] font-bold transition-colors ${
                   c.is_following
                     ? 'border border-edge bg-wash text-ink'
-                    : 'bg-action text-on-action hover:bg-action-hover hover:text-[#FAF5F0]'
+                    : 'bg-action text-on-action hover:bg-action-hover hover:text-on-action'
                 }`}
               >
                 {!c.is_following && <UserPlus className="size-3" />}
@@ -579,7 +579,7 @@ export function HomePage() {
                 onClick={() => setTopicFilter(topic.id)}
                 className={`shrink-0 cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                   topicFilter === topic.id
-                    ? 'border-accent bg-accent text-[#FAF5F0]'
+                    ? 'border-primary bg-primary text-on-action'
                     : 'border-edge bg-surface text-muted hover:bg-wash hover:text-ink'
                 }`}
               >

@@ -124,7 +124,7 @@ export function AppShell({
                 >
                   <Bell className="size-5" />
                   {unreadCount > 0 && (
-                    <span className="absolute right-2 top-2 flex size-4 items-center justify-center rounded-full bg-secondary text-[10px] font-bold text-[#FAF5F0]">
+                    <span className="absolute right-2 top-2 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-on-action">
                       {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                   )}
@@ -136,7 +136,7 @@ export function AppShell({
                     logout();
                     navigate('/');
                   }}
-                  className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[10px] border border-edge bg-wash px-3 py-1.5 text-xs font-bold text-ink transition-colors hover:bg-secondary hover:text-[#FAF5F0]"
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[10px] border border-edge bg-wash px-3 py-1.5 text-xs font-bold text-ink transition-colors hover:bg-primary hover:text-on-action"
                   aria-label="Log out"
                   title="Log out"
                 >
@@ -232,7 +232,7 @@ export function AppShell({
                 </Link>
                 <Link
                   to="/register"
-                  className="rounded-[10px] bg-action px-3.5 py-2 text-sm font-bold text-on-action hover:bg-action-hover hover:text-[#FAF5F0]"
+                  className="rounded-[10px] bg-action px-3.5 py-2 text-sm font-bold text-on-action hover:bg-action-hover hover:text-on-action"
                 >
                   Join
                 </Link>
@@ -350,7 +350,7 @@ export function AppShell({
                   <button
                     type="button"
                     onClick={() => setCreateOpen(true)}
-                    className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-[11px] bg-action px-3 py-2 text-sm font-bold text-on-action transition-colors hover:bg-action-hover hover:text-[#FAF5F0]"
+                    className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-[11px] bg-action px-3 py-2 text-sm font-bold text-on-action transition-colors hover:bg-action-hover hover:text-on-action"
                   >
                     <Plus className="size-4 shrink-0" />
                     <span className="hidden lg:inline">Create Record</span>
