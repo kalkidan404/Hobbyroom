@@ -60,6 +60,7 @@ Create a new **Web Service** on Render connected to your GitHub repo:
 | **Root Directory** | `backend` |
 | **Runtime** | `Python 3` (`3.11.x`) |
 | **Build Command** | `pip install -r requirements.txt` |
+| **Pre-Deploy Command** *(if enabled)* | `flask --app run db upgrade` |
 | **Start Command** | `gunicorn -w 1 -b 0.0.0.0:$PORT run:app` |
 | **Health Check Path** | `/api/v1/health` |
 
@@ -69,6 +70,7 @@ Create a new **Web Service** on Render connected to your GitHub repo:
 | Variable | Value / Description |
 |---|---|
 | `FLASK_ENV` | `production` |
+| `FLASK_APP` | `run.py` |
 | `SECRET_KEY` | Generate a 32+ character random string |
 | `JWT_SECRET_KEY` | Generate a different 32+ character random string |
 | `DATABASE_URL` | `<NEON_STAGING_POOLED_URL>` |
@@ -86,7 +88,7 @@ Create a new **Web Service** on Render connected to your GitHub repo:
 
 After the first Render deploy succeeds, open the **Render Shell** and run:
 ```bash
-flask db upgrade
+flask --app run db upgrade
 python verify_db.py
 ```
 

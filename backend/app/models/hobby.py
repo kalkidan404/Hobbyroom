@@ -48,6 +48,7 @@ class Hobby(db.Model):
     )
 
     def to_dict(self) -> dict:
+        explorer_count = UserHobby.query.filter_by(hobby_id=self.id).count()
         return {
             "id": self.id,
             "category_id": self.category_id,
@@ -58,6 +59,7 @@ class Hobby(db.Model):
             "description": self.description,
             "cover_url": self.cover_url,
             "community_count": len(self.communities),
+            "explorer_count": explorer_count,
         }
 
 

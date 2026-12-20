@@ -30,6 +30,7 @@ export interface Hobby {
   description: string;
   cover_url: string | null;
   community_count: number;
+  explorer_count?: number;
 }
 
 export interface Community {

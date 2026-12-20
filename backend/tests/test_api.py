@@ -535,3 +535,68 @@ def test_production_config_guard_and_security_headers(client):
 
     with pytest.raises(RuntimeError):
         validate_production_config(FakeApp())
+
+
+def test_production_cors_preflight_and_get():
+    class CorsTestConfig(TestConfig):
+        CORS_ORIGINS = [
+            o.strip().rstrip("/")
+            for o in "https://hobbyroom.vercel.app/ , http://localhost:5173".split(",")
+            if o.strip().rstrip("/")
+        ]
+
+    cors_app = create_app(CorsTestConfig)
+    with cors_app.app_context():
+        db.create_all()
+        seed_database()
+        cors_client = cors_app.test_client()
+
+        # 1. Preflight OPTIONS /api/v1/auth/register
+        opt = cors_client.options(
+            "/api/v1/auth/register",
+            headers={
+                "Origin": "https://hobbyroom.vercel.app",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type, Authorization",
+            },
+        )
+        assert opt.status_code in (200, 204)
+        assert opt.headers.get("Access-Control-Allow-Origin") == "https://hobbyroom.vercel.app"
+        assert opt.headers.get("Access-Control-Allow-Credentials") == "true"
+
+        # 2. GET /api/v1/communities?per_page=3
+        get_res = cors_client.get(
+            "/api/v1/communities?per_page=3",
+            headers={"Origin": "https://hobbyroom.vercel.app"},
+        )
+        assert get_res.status_code == 200
+        assert get_res.headers.get("Access-Control-Allow-Origin") == "https://hobbyroom.vercel.app"
+
+        # 3. Disallowed origin does not receive Access-Control-Allow-Origin
+        bad_res = cors_client.get(
+            "/api/v1/communities?per_page=3",
+            headers={"Origin": "https://evil.example.com"},
+        )
+        assert bad_res.headers.get("Access-Control-Allow-Origin") is None
+
+        db.session.remove()
+        db.drop_all()
+
+
+def test_internal_error_logs_safely_and_rolls_back(client, caplog):
+    from unittest.mock import patch
+
+    with patch(
+        "app.routes.hobbies.Hobby.query"
+    ) as mock_query:
+        mock_query.order_by.side_effect = RuntimeError(
+            "connection failed for postgresql://user:topsecret@host/db"
+        )
+        res = client.get("/api/v1/hobbies")
+        assert res.status_code == 500
+        body = res.get_json()
+        assert body["error"]["code"] == "INTERNAL_ERROR"
+        assert "topsecret" not in res.get_data(as_text=True)
+
+    assert "topsecret" not in caplog.text
+    assert "Unhandled server error" in caplog.text

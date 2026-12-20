@@ -78,7 +78,7 @@ export function AppRoutes() {
 
       {/* Authenticated & Space Routes */}
       <Route path="/onboarding" element={<ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
-      <Route path="/home" element={<ProtectedRoute><HomePage /></ProtectedRoute>} />
+      <Route path="/home" element={<HomePage />} />
       <Route path="/my-hobbies" element={<ProtectedRoute><MyHobbiesPage /></ProtectedRoute>} />
       <Route path="/my-hobbies/:spaceId" element={<HobbySpaceDetailPage />} />
       <Route path="/records/:recordId" element={<RecordDetailPage />} />

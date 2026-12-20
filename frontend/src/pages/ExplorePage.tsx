@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Compass, FolderKanban, Globe } from 'lucide-react';
 import { AppShell } from '../layouts/AppShell';
@@ -16,9 +16,28 @@ import type { Category, Community, HobbyRecord, HobbySpace, Project } from '../t
 
 export function ExplorePage() {
   const { category: routeCategory, hobby: routeHobby } = useParams();
+  const [searchParams] = useSearchParams();
   const [selectedCat, setSelectedCat] = useState(routeCategory || '');
-  const [tab, setTab] = useState<'records' | 'spaces' | 'projects' | 'communities'>('records');
-  const [q, setQ] = useState('');
+  const [tab, setTab] = useState<'records' | 'spaces' | 'projects' | 'communities'>(() => {
+    const t = searchParams.get('tab');
+    if (t === 'spaces' || t === 'projects' || t === 'communities') return t;
+    return routeCategory || routeHobby ? 'communities' : 'records';
+  });
+  const [q, setQ] = useState(searchParams.get('q') || '');
+
+  useEffect(() => {
+    const nextQ = searchParams.get('q');
+    if (nextQ !== null) setQ(nextQ);
+    const nextTab = searchParams.get('tab');
+    if (
+      nextTab === 'records' ||
+      nextTab === 'spaces' ||
+      nextTab === 'projects' ||
+      nextTab === 'communities'
+    ) {
+      setTab(nextTab);
+    }
+  }, [searchParams]);
 
   const { data: categories = [] } = useQuery<Category[]>({
     queryKey: ['categories'],

@@ -1,7 +1,9 @@
 import os
+import re
 from flask import Flask, send_from_directory
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
+from werkzeug.exceptions import HTTPException
 from config import Config, validate_production_config
 
 
@@ -37,7 +39,13 @@ def create_app(config_class=Config) -> Flask:
     jwt.init_app(flask_app)
     cors.init_app(
         flask_app,
-        resources={r"/api/*": {"origins": flask_app.config["CORS_ORIGINS"]}},
+        resources={
+            r"/api/*": {
+                "origins": flask_app.config["CORS_ORIGINS"],
+                "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+                "allow_headers": ["Content-Type", "Authorization"],
+            }
+        },
         supports_credentials=True,
     )
     limiter.init_app(flask_app)
@@ -95,7 +103,20 @@ def create_app(config_class=Config) -> Flask:
         return error("PAYLOAD_TOO_LARGE", "Uploaded file exceeds size limit.", 413)
 
     @flask_app.errorhandler(500)
-    def handle_500(_err):
+    def handle_500(err):
+        try:
+            db.session.rollback()
+        except Exception:
+            pass
+        orig = getattr(err, "original_exception", err)
+        safe_msg = re.sub(r"://[^@\s]+@", "://***:***@", str(orig))
+        flask_app.logger.error("Unhandled server error (%s): %s", type(orig).__name__, safe_msg)
         return error("INTERNAL_ERROR", "An unexpected server error occurred.", 500)
+
+    @flask_app.errorhandler(Exception)
+    def handle_exception(err):
+        if isinstance(err, HTTPException):
+            return err
+        return handle_500(err)
 
     return flask_app
