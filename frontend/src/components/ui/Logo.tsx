@@ -19,8 +19,8 @@ export function Logo({
       <span
         className={`grid size-8 shrink-0 place-items-center rounded-[9px] ${
           isHeader
-            ? 'border border-header-line/70 bg-header-text/10 text-header-accent'
-            : 'bg-plum text-blossom'
+            ? 'border border-header-line/70 bg-header-text/10 text-white'
+            : 'bg-plum text-white'
         }`}
       >
         <svg aria-hidden="true" width="19" height="19" viewBox="0 0 32 32" fill="currentColor">
@@ -34,7 +34,7 @@ export function Logo({
             cx="16"
             cy="16"
             r="2.3"
-            className={isHeader ? 'fill-header-text' : 'fill-decant'}
+            className={isHeader ? 'fill-header-accent' : 'fill-decant'}
           />
         </svg>
       </span>
