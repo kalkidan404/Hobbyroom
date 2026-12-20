@@ -69,7 +69,7 @@ export function AppShell({
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     `flex min-h-10 items-center gap-3 rounded-[10px] px-3 py-2 text-sm font-bold transition-colors ${
       isActive
-        ? 'bg-decant text-night dark:bg-blossom dark:text-night'
+        ? 'bg-action text-on-action'
         : 'text-muted hover:bg-wash hover:text-ink'
     }`;
 
@@ -124,11 +124,25 @@ export function AppShell({
                 >
                   <Bell className="size-5" />
                   {unreadCount > 0 && (
-                    <span className="absolute right-2 top-2 flex size-4 items-center justify-center rounded-full bg-plum text-[10px] font-bold text-blossom">
+                    <span className="absolute right-2 top-2 flex size-4 items-center justify-center rounded-full bg-secondary text-[10px] font-bold text-[#FAF5F0]">
                       {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                   )}
                 </Link>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    navigate('/');
+                  }}
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[10px] border border-edge bg-wash px-3 py-1.5 text-xs font-bold text-ink transition-colors hover:bg-secondary hover:text-[#FAF5F0]"
+                  aria-label="Log out"
+                  title="Log out"
+                >
+                  <LogOut className="size-3.5" />
+                  <span className="hidden sm:inline">Log out</span>
+                </button>
 
                 <div className="relative">
                   <button
@@ -218,7 +232,7 @@ export function AppShell({
                 </Link>
                 <Link
                   to="/register"
-                  className="rounded-[10px] bg-plum px-3.5 py-2 text-sm font-bold text-blossom hover:bg-night"
+                  className="rounded-[10px] bg-action px-3.5 py-2 text-sm font-bold text-on-action hover:bg-action-hover hover:text-[#FAF5F0]"
                 >
                   Join
                 </Link>
@@ -331,6 +345,39 @@ export function AppShell({
                     </Link>
                   </div>
                 </div>
+
+                <div className="border-t border-edge pt-3 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setCreateOpen(true)}
+                    className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-[11px] bg-action px-3 py-2 text-sm font-bold text-on-action transition-colors hover:bg-action-hover hover:text-[#FAF5F0]"
+                  >
+                    <Plus className="size-4 shrink-0" />
+                    <span className="hidden lg:inline">Create Record</span>
+                  </button>
+                  <Link
+                    to={`/profile/${user.username}`}
+                    className="hidden items-center gap-2.5 rounded-[10px] px-2 py-1.5 hover:bg-wash lg:flex"
+                  >
+                    <Avatar src={user.avatar_url} name={user.full_name} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-bold text-ink">{user.full_name}</p>
+                      <p className="truncate text-[11px] text-muted">@{user.username}</p>
+                    </div>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      logout();
+                      navigate('/');
+                    }}
+                    className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 text-sm font-bold text-secondary transition-colors hover:bg-wash"
+                    aria-label="Log out from sidebar"
+                  >
+                    <LogOut className="size-4 shrink-0" />
+                    <span className="hidden lg:inline">Log out</span>
+                  </button>
+                </div>
               </>
             )}
           </div>
@@ -362,7 +409,7 @@ export function AppShell({
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-plum text-blossom"
+            className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-action text-on-action"
             aria-label="Add record"
           >
             <Plus className="size-5" />

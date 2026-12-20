@@ -1,48 +1,108 @@
 @import "tailwindcss";
 
 :root {
-  --brown-chocolate: #620e2c;
-  --dark-chocolate: #3f0a29;
-  --twilight-lavender: #94426a;
-  --middle-purple: #db90be;
-  --spanish-pink: #f5bcc1;
+  --bg: #FAF5F0;
+  --surface: #F2E8DF;
+  --surface-alt: #E6D7CC;
+  --text: #171C30;
+  --text-muted: #5A4A47;
+  --primary: #1B2442;
+  --secondary: #6E141C;
+  --accent: #C85A17;
+  --border: #D6C3B6;
 
-  --canvas: var(--spanish-pink);
-  --paper: color-mix(in srgb, var(--spanish-pink) 34%, white);
-  --ink: var(--dark-chocolate);
-  --muted: var(--brown-chocolate);
-  --edge: color-mix(in srgb, var(--twilight-lavender) 30%, var(--spanish-pink));
-  --control-edge: var(--twilight-lavender);
-  --rose: var(--middle-purple);
-  --wash: color-mix(in srgb, var(--spanish-pink) 62%, white);
-  --action: var(--brown-chocolate);
-  --action-hover: var(--dark-chocolate);
-  --on-action: var(--spanish-pink);
+  --canvas: var(--bg);
+  --paper: var(--surface);
+  --wash: var(--surface-alt);
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --edge: var(--border);
+  --control-edge: var(--border);
+  --rose: var(--accent);
+  --action: var(--primary);
+  --action-hover: var(--secondary);
+  --on-action: #FAF5F0;
 
-  --blossom: var(--spanish-pink);
-  --decant: var(--middle-purple);
-  --moon: var(--twilight-lavender);
-  --plum: var(--brown-chocolate);
-  --night: var(--dark-chocolate);
+  --blossom: #FAF5F0;
+  --decant: #E6D7CC;
+  --moon: #6E141C;
+  --plum: #1B2442;
+  --night: #171C30;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0F1322;
+    --surface: #191826;
+    --surface-alt: #261924;
+    --text: #F6ECE4;
+    --text-muted: #C4B0A8;
+    --primary: #E06D24;
+    --secondary: #9E2430;
+    --accent: #F09A48;
+    --border: #352A36;
+
+    --canvas: var(--bg);
+    --paper: var(--surface);
+    --wash: var(--surface-alt);
+    --ink: var(--text);
+    --muted: var(--text-muted);
+    --edge: var(--border);
+    --control-edge: var(--border);
+    --rose: var(--accent);
+    --action: var(--primary);
+    --action-hover: var(--accent);
+    --on-action: #0F1322;
+
+    --blossom: #F6ECE4;
+    --decant: #261924;
+    --moon: #9E2430;
+    --plum: #E06D24;
+    --night: #0F1322;
+  }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --bg: #0F1322;
+  --surface: #191826;
+  --surface-alt: #261924;
+  --text: #F6ECE4;
+  --text-muted: #C4B0A8;
+  --primary: #E06D24;
+  --secondary: #9E2430;
+  --accent: #F09A48;
+  --border: #352A36;
 
-  --canvas: var(--dark-chocolate);
-  --paper: var(--brown-chocolate);
-  --ink: var(--spanish-pink);
-  --muted: var(--middle-purple);
-  --edge: var(--twilight-lavender);
-  --control-edge: var(--middle-purple);
-  --rose: var(--middle-purple);
-  --wash: color-mix(in srgb, var(--brown-chocolate) 45%, var(--dark-chocolate));
-  --action: var(--spanish-pink);
-  --action-hover: var(--middle-purple);
-  --on-action: var(--dark-chocolate);
+  --canvas: var(--bg);
+  --paper: var(--surface);
+  --wash: var(--surface-alt);
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --edge: var(--border);
+  --control-edge: var(--border);
+  --rose: var(--accent);
+  --action: var(--primary);
+  --action-hover: var(--accent);
+  --on-action: #0F1322;
+
+  --blossom: #F6ECE4;
+  --decant: #261924;
+  --moon: #9E2430;
+  --plum: #E06D24;
+  --night: #0F1322;
 }
 
 @theme {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-alt: var(--surface-alt);
+  --color-primary: var(--primary);
+  --color-secondary: var(--secondary);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+
   --color-canvas: var(--canvas);
   --color-paper: var(--paper);
   --color-ink: var(--ink);
@@ -54,19 +114,19 @@
   --color-action: var(--action);
   --color-action-hover: var(--action-hover);
   --color-on-action: var(--on-action);
-  --color-blossom: #f5bcc1;
-  --color-decant: #db90be;
-  --color-moon: #94426a;
-  --color-plum: #620e2c;
-  --color-night: #3f0a29;
+  --color-blossom: var(--blossom);
+  --color-decant: var(--decant);
+  --color-moon: var(--moon);
+  --color-plum: var(--plum);
+  --color-night: var(--night);
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-editorial: "Fraunces", Georgia, serif;
 }
 
 @layer base {
   body {
-    background-color: var(--canvas);
-    color: var(--ink);
+    background-color: var(--bg);
+    color: var(--text);
     font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
     font-size: 0.875rem;
     line-height: 1.4286;

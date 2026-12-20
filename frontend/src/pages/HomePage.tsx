@@ -1,16 +1,20 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowRight,
-  Compass,
+  Bookmark,
+  Check,
   FolderKanban,
-  Globe,
   Heart,
+  ImagePlus,
   MessageCircle,
-  Plus,
+  PenLine,
   Search,
+  Share2,
   Sparkles,
+  UserPlus,
+  Video,
+  X,
 } from 'lucide-react';
 import { AppShell } from '../layouts/AppShell';
 import { Card } from '../components/ui/Card';
@@ -18,46 +22,121 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Avatar } from '../components/ui/Avatar';
 import { EmptyState } from '../components/ui/EmptyState';
+import { ProgressBar } from '../components/ui/ProgressBar';
 import { CreateSpaceModal } from '../components/domain/CreateSpaceModal';
+import { CreateRecordModal } from '../components/domain/CreateRecordModal';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../services/api';
-import type { Category, Hobby, HobbyRecord, HobbySpace, UserSummary } from '../types';
+import { api, getApiError, uploadMediaFile } from '../services/api';
+import type {
+  Community,
+  Hobby,
+  HobbyRecord,
+  HobbySpace,
+  PostMedia,
+  UserSummary,
+} from '../types';
 
 interface DiscoverCreator extends UserSummary {
   hobbies?: { id: number; name: string; slug: string }[];
   is_following?: boolean;
 }
 
+type FeedTab = 'for-you' | 'following' | 'latest';
+
+const TOPIC_FILTERS = [
+  { id: 'all', label: 'All Hobbies', keywords: [] as string[] },
+  { id: 'art', label: 'Art & Design', keywords: ['art', 'paint', 'watercolour', 'watercolor', 'draw', 'sketch', 'design'] },
+  { id: 'crafts', label: 'Crafts', keywords: ['craft', 'pottery', 'knit', 'crochet', 'sew', 'mend', 'wood', 'ceramic'] },
+  { id: 'music', label: 'Music', keywords: ['music', 'guitar', 'piano', 'song', 'synth', 'violin'] },
+  { id: 'photography', label: 'Photography', keywords: ['photo', '35mm', 'film', 'camera', 'portrait', 'darkroom'] },
+  { id: 'cooking', label: 'Cooking', keywords: ['cook', 'bake', 'pasta', 'sourdough', 'recipe', 'kitchen'] },
+  { id: 'gardening', label: 'Gardening', keywords: ['garden', 'plant', 'herb', 'botanical', 'soil'] },
+  { id: 'tech', label: 'Technology', keywords: ['code', 'coding', 'keyboard', 'tech', 'electronics', 'diy'] },
+  { id: 'learning', label: 'Learning', keywords: ['learn', 'language', 'french', 'japanese', 'study', 'write', 'writing'] },
+  { id: 'other', label: 'Other', keywords: ['chess', 'climb', 'boulder', 'read'] },
+];
+
 export function HomePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
+  const [feedTab, setFeedTab] = useState<FeedTab>('for-you');
+  const [topicFilter, setTopicFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  // Composer state
+  const [spaceId, setSpaceId] = useState<string>('');
+  const [title, setTitle] = useState('');
+  const [notes, setNotes] = useState('');
+  const [media, setMedia] = useState<Omit<PostMedia, 'id' | 'sort_order'>[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [composerError, setComposerError] = useState('');
+  const [recordModalOpen, setRecordModalOpen] = useState(false);
   const [spaceModalOpen, setSpaceModalOpen] = useState(false);
 
-  const { data: categories = [] } = useQuery<Category[]>({
-    queryKey: ['categories'],
-    queryFn: async () => (await api.get('/categories')).data.data,
+  const scopeParam = feedTab === 'following' && user ? 'following' : 'public';
+
+  const { data: mySpaces = [] } = useQuery<HobbySpace[]>({
+    queryKey: ['my-spaces'],
+    queryFn: async () => (await api.get('/spaces')).data.data,
+    enabled: Boolean(user),
   });
 
-  const { data: hobbies = [], isLoading: hobbiesLoading } = useQuery<Hobby[]>({
+  const activeSpaceId = spaceId || (mySpaces[0] ? String(mySpaces[0].id) : '');
+
+  const { data: recordsRes, isLoading: recordsLoading } = useQuery({
+    queryKey: ['records', 'home-feed', scopeParam, searchQuery],
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        scope: scopeParam,
+        per_page: '18',
+      });
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      return (await api.get(`/records?${params.toString()}`)).data;
+    },
+  });
+
+  const { data: hobbies = [] } = useQuery<Hobby[]>({
     queryKey: ['hobbies'],
     queryFn: async () => (await api.get('/hobbies')).data.data,
-  });
-
-  const { data: publicRecordsRes, isLoading: recordsLoading } = useQuery({
-    queryKey: ['records', 'public-home'],
-    queryFn: async () => (await api.get('/records?scope=public&per_page=6')).data,
-  });
-
-  const { data: publicSpacesRes, isLoading: spacesLoading } = useQuery({
-    queryKey: ['public-spaces-home'],
-    queryFn: async () => (await api.get('/spaces/public?per_page=4')).data,
   });
 
   const { data: creators = [] } = useQuery<DiscoverCreator[]>({
     queryKey: ['discover-creators-home'],
     queryFn: async () => (await api.get('/users?tab=suggested&per_page=4')).data.data,
+  });
+
+  const { data: communitiesRes } = useQuery({
+    queryKey: ['popular-communities-home'],
+    queryFn: async () => (await api.get('/communities?per_page=3')).data,
+  });
+
+  const { data: publicSpacesRes } = useQuery({
+    queryKey: ['public-spaces-home'],
+    queryFn: async () => (await api.get('/spaces/public?per_page=3')).data,
+  });
+
+  const publishRecord = useMutation({
+    mutationFn: async () =>
+      api.post('/records', {
+        hobby_space_id: Number(activeSpaceId),
+        title: title.trim() || undefined,
+        notes: notes.trim(),
+        visibility: 'public',
+        media,
+      }),
+    onSuccess: () => {
+      setTitle('');
+      setNotes('');
+      setMedia([]);
+      setComposerError('');
+      queryClient.invalidateQueries({ queryKey: ['records'] });
+      queryClient.invalidateQueries({ queryKey: ['my-spaces'] });
+    },
+    onError: (err) => setComposerError(getApiError(err)),
   });
 
   const likeRecord = useMutation({
@@ -69,483 +148,681 @@ export function HomePage() {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['records', 'public-home'] });
+      queryClient.invalidateQueries({ queryKey: ['records', 'home-feed'] });
     },
   });
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = searchQuery.trim();
-    navigate(trimmed ? `/explore?q=${encodeURIComponent(trimmed)}` : '/explore');
+  const saveRecord = useMutation({
+    mutationFn: async (r: HobbyRecord) => {
+      if (r.saved_by_me) {
+        await api.delete(`/saved/records/${r.id}`);
+      } else {
+        await api.post(`/saved/records/${r.id}`);
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['records', 'home-feed'] });
+      queryClient.invalidateQueries({ queryKey: ['saved'] });
+    },
+  });
+
+  const followUser = useMutation({
+    mutationFn: async (creator: DiscoverCreator) => {
+      if (creator.is_following) {
+        await api.delete(`/users/${creator.username}/follow`);
+      } else {
+        await api.post(`/users/${creator.username}/follow`);
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['discover-creators-home'] });
+    },
+  });
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setUploading(true);
+    setUploadProgress(0);
+    setComposerError('');
+    try {
+      const uploaded: Omit<PostMedia, 'id' | 'sort_order'>[] = [];
+      for (const file of files) {
+        const res = await uploadMediaFile(file, 'records', setUploadProgress);
+        uploaded.push(res);
+      }
+      setMedia((prev) => [...prev, ...uploaded]);
+    } catch (err) {
+      setComposerError(getApiError(err, 'Media upload failed.'));
+    } finally {
+      setUploading(false);
+    }
   };
 
-  const publicRecords: HobbyRecord[] = publicRecordsRes?.data ?? [];
+  const handleShare = (recordId: number) => {
+    const url = `${window.location.origin}/records/${recordId}`;
+    navigator.clipboard?.writeText(url).catch(() => undefined);
+    setCopiedId(recordId);
+    setTimeout(() => setCopiedId((prev) => (prev === recordId ? null : prev)), 1800);
+  };
+
+  const rawRecords: HobbyRecord[] = recordsRes?.data ?? [];
+  const filteredRecords = useMemo(() => {
+    const list = [...rawRecords];
+    if (feedTab === 'latest') {
+      list.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    }
+    if (topicFilter === 'all') return list;
+    const topic = TOPIC_FILTERS.find((t) => t.id === topicFilter);
+    if (!topic || topic.keywords.length === 0) return list;
+    return list.filter((r) => {
+      const haystack = `${r.title} ${r.notes} ${r.hobby_space_name ?? ''} ${r.tags.join(' ')}`.toLowerCase();
+      return topic.keywords.some((kw) => haystack.includes(kw));
+    });
+  }, [rawRecords, feedTab, topicFilter]);
+
+  const communities: Community[] = communitiesRes?.data ?? [];
   const publicSpaces: HobbySpace[] = publicSpacesRes?.data ?? [];
+  const trendingHobbies = hobbies.slice(0, 5);
+
+  const discoverSidebar = (
+    <div className="space-y-5">
+      {/* Trending Hobbies */}
+      <Card className="p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-muted">
+            Trending Hobbies
+          </h2>
+          <Link to="/explore" className="text-xs font-bold text-accent hover:underline">
+            Explore
+          </Link>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {trendingHobbies.map((h) => (
+            <Link
+              key={h.id}
+              to={`/hobbies/${h.slug}`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-edge bg-wash px-2.5 py-1 text-xs font-bold text-ink transition-colors hover:border-accent"
+            >
+              <span>{h.name}</span>
+              <span className="text-[11px] font-normal text-muted">{h.explorer_count}</span>
+            </Link>
+          ))}
+        </div>
+      </Card>
+
+      {/* People to Discover */}
+      <Card className="p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-muted">
+            People to Discover
+          </h2>
+          <Link to="/discover" className="text-xs font-bold text-accent hover:underline">
+            See all
+          </Link>
+        </div>
+        <div className="mt-3 space-y-3">
+          {creators.map((c) => (
+            <div key={c.id} className="flex items-center justify-between gap-2.5">
+              <Link to={`/profile/${c.username}`} className="flex min-w-0 items-center gap-2.5">
+                <Avatar src={c.avatar_url} name={c.full_name} size="sm" />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-ink">{c.full_name}</p>
+                  <p className="truncate text-[11px] text-muted">
+                    @{c.username}
+                    {c.hobbies?.[0] ? ` · ${c.hobbies[0].name}` : ''}
+                  </p>
+                </div>
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!user) {
+                    navigate('/login');
+                    return;
+                  }
+                  followUser.mutate(c);
+                }}
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[9px] px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  c.is_following
+                    ? 'border border-edge bg-wash text-ink'
+                    : 'bg-action text-on-action hover:bg-action-hover hover:text-[#FAF5F0]'
+                }`}
+              >
+                {!c.is_following && <UserPlus className="size-3" />}
+                {c.is_following ? 'Following' : 'Follow'}
+              </button>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {/* Popular Communities */}
+      <Card className="p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-muted">
+            Popular Communities
+          </h2>
+          <Link to="/explore?tab=communities" className="text-xs font-bold text-accent hover:underline">
+            Browse
+          </Link>
+        </div>
+        <div className="mt-3 space-y-2.5">
+          {communities.map((comm) => (
+            <Link
+              key={comm.id}
+              to={`/communities/${comm.slug}`}
+              className="block rounded-[10px] border border-edge bg-wash/60 px-3 py-2 transition-colors hover:border-accent"
+            >
+              <p className="truncate text-xs font-bold text-ink">{comm.name}</p>
+              <p className="mt-0.5 text-[11px] text-muted">
+                {comm.hobby_name ?? 'Community'} · {comm.member_count} members
+              </p>
+            </Link>
+          ))}
+        </div>
+      </Card>
+
+      {/* Suggested Hobby Spaces */}
+      <Card className="p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-muted">
+            Suggested Spaces
+          </h2>
+          <Link to="/explore?tab=spaces" className="text-xs font-bold text-accent hover:underline">
+            View
+          </Link>
+        </div>
+        <div className="mt-3 space-y-2.5">
+          {publicSpaces.map((space) => (
+            <Link
+              key={space.id}
+              to={`/my-hobbies/${space.id}`}
+              className="flex items-center gap-2.5 rounded-[10px] border border-edge bg-wash/60 p-2 transition-colors hover:border-accent"
+            >
+              {space.cover_url ? (
+                <img
+                  src={space.cover_url}
+                  alt={space.name}
+                  className="size-10 shrink-0 rounded-lg object-cover"
+                />
+              ) : (
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-alt text-muted">
+                  <Sparkles className="size-4" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold text-ink">{space.name}</p>
+                <p className="truncate text-[11px] text-muted">
+                  {space.owner ? `@${space.owner.username}` : 'Public space'} · {space.record_count} records
+                </p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
 
   return (
-    <AppShell>
-      <div className="space-y-10 pb-8">
-        {/* A. Hero / Welcome Section */}
-        <section className="overflow-hidden rounded-[19px] bg-plum p-6 text-blossom sm:p-9">
-          <div className="grid items-center gap-8 lg:grid-cols-[1.25fr_0.75fr]">
-            <div>
-              <p className="text-[12px] font-bold uppercase tracking-[0.16em] text-decant">
-                Hobbyroom · Make things. Grow together.
-              </p>
-              <h1 className="mt-2.5 font-editorial text-4xl font-medium leading-[1.02] tracking-[-0.035em] sm:text-[48px]">
-                {user
-                  ? `Welcome back, ${user.full_name.split(' ')[0]}.`
-                  : 'A quiet corner for what you love making.'}
-              </h1>
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-blossom/90 sm:text-[15px]">
-                People here make things, explore interests, learn, experiment, and share what
-                they love. Document your own hobbies privately—or wander through what others are
-                creating.
-              </p>
+    <AppShell rightSidebar={discoverSidebar}>
+      <div className="mx-auto max-w-[760px] space-y-6 pb-8">
+        {/* Community Header */}
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-editorial text-3xl font-medium tracking-[-0.03em] text-ink sm:text-[36px]">
+              Community
+            </h1>
+            <p className="mt-1 text-sm text-muted">
+              See what everyone&apos;s making, learning, and discovering.
+            </p>
+          </div>
+          {user && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRecordModalOpen(true)}
+            >
+              <PenLine className="size-3.5" /> Write a record
+            </Button>
+          )}
+        </header>
 
-              {/* Prominent Search */}
-              <form
-                onSubmit={handleSearchSubmit}
-                className="mt-6 flex items-center gap-2 rounded-[12px] border border-decant/40 bg-paper px-3.5 py-1.5 text-ink"
-              >
-                <Search className="size-4 shrink-0 text-muted" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search hobbies, creators, public Hobby Spaces, and projects…"
-                  className="min-h-10 w-full bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
-                />
-                <Button type="submit" variant="primary" size="sm">
-                  Search
-                </Button>
-              </form>
-
-              {/* Primary Discovery & Space CTAs */}
-              <div className="mt-5 flex flex-wrap items-center gap-3">
-                {user ? (
-                  <>
-                    <Button variant="soft" onClick={() => setSpaceModalOpen(true)}>
-                      <Plus className="size-4" /> Start a Hobby Space
-                    </Button>
-                    <Link to="/my-hobbies">
-                      <Button
-                        variant="outline"
-                        className="border-decant/60 text-blossom hover:bg-night/30"
-                      >
-                        Open My Hobbies
+        {/* Prominent Post / Record Composer */}
+        {user ? (
+          <Card className="p-4 sm:p-5">
+            <div className="flex items-start gap-3">
+              <Avatar src={user.avatar_url} name={user.full_name} size="md" />
+              <div className="min-w-0 flex-1 space-y-3">
+                {mySpaces.length === 0 ? (
+                  <div className="rounded-[12px] border border-edge bg-wash px-4 py-3 text-sm text-ink">
+                    Create a personal Hobby Space first so your records have a home.
+                    <div className="mt-2">
+                      <Button size="sm" onClick={() => setSpaceModalOpen(true)}>
+                        Create Hobby Space
                       </Button>
-                    </Link>
-                  </>
+                    </div>
+                  </div>
                 ) : (
                   <>
-                    <Link to="/register">
-                      <Button variant="soft">
-                        <Plus className="size-4" /> Start your Hobby Space
-                      </Button>
-                    </Link>
-                    <Link to="/explore">
+                    <input
+                      type="text"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="Optional title (e.g., First attempt at wet-on-wet skies)"
+                      className="w-full rounded-[10px] border border-edge bg-wash/60 px-3 py-2 text-sm font-semibold text-ink placeholder:font-normal placeholder:text-muted focus:border-accent focus:outline-none"
+                    />
+                    <textarea
+                      rows={2}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="What have you been working on?"
+                      className="w-full resize-none rounded-[10px] border border-edge bg-wash/60 px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                    />
+
+                    {uploading && <ProgressBar value={uploadProgress} />}
+
+                    {media.length > 0 && (
+                      <div className="grid grid-cols-3 gap-2">
+                        {media.map((m, idx) => (
+                          <div
+                            key={`${m.url}-${idx}`}
+                            className="relative overflow-hidden rounded-[10px] border border-edge bg-wash"
+                          >
+                            {m.media_type === 'video' ? (
+                              <video src={m.url} className="h-24 w-full object-cover" />
+                            ) : (
+                              <img src={m.url} alt="" className="h-24 w-full object-cover" />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMedia((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              aria-label="Remove attachment"
+                              className="absolute right-1 top-1 flex size-6 cursor-pointer items-center justify-center rounded-full bg-night/80 text-white"
+                            >
+                              <X className="size-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {composerError && (
+                      <p className="text-xs font-semibold text-secondary">{composerError}</p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge pt-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-edge bg-wash px-3 py-1.5 text-xs font-bold text-ink hover:border-accent">
+                          <ImagePlus className="size-3.5" />
+                          <span>Photos / Videos</span>
+                          <input
+                            type="file"
+                            accept="image/*,video/*"
+                            multiple
+                            onChange={handleUpload}
+                            className="hidden"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setRecordModalOpen(true)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-edge bg-wash px-3 py-1.5 text-xs font-bold text-ink hover:border-accent"
+                        >
+                          <Video className="size-3.5" /> Write a record
+                        </button>
+                        <select
+                          aria-label="Select Hobby Space"
+                          value={activeSpaceId}
+                          onChange={(e) => setSpaceId(e.target.value)}
+                          className="rounded-[10px] border border-edge bg-wash px-2.5 py-1.5 text-xs font-bold text-ink focus:border-accent focus:outline-none"
+                        >
+                          {mySpaces.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
                       <Button
-                        variant="outline"
-                        className="border-decant/60 text-blossom hover:bg-night/30"
+                        size="sm"
+                        disabled={
+                          uploading ||
+                          publishRecord.isPending ||
+                          (!title.trim() && !notes.trim() && media.length === 0)
+                        }
+                        onClick={() => publishRecord.mutate()}
                       >
-                        Browse all hobbies
+                        {publishRecord.isPending ? 'Posting…' : 'Post'}
                       </Button>
-                    </Link>
+                    </div>
                   </>
                 )}
               </div>
             </div>
-
-            {/* Visual Warm Collage */}
-            <div className="hidden grid-cols-2 gap-3 lg:grid">
-              <img
-                src="https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=600&q=80"
-                alt="Watercolour sketchbook"
-                className="row-span-2 h-64 w-full rounded-[14px] object-cover"
-              />
-              <img
-                src="https://images.unsplash.com/photo-1565193566173-7a0ee3dbe261?w=500&q=80"
-                alt="Pottery wheel"
-                className="h-[122px] w-full rounded-[14px] object-cover"
-              />
-              <img
-                src="https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=500&q=80"
-                alt="Analog camera"
-                className="h-[122px] w-full rounded-[14px] object-cover"
-              />
+          </Card>
+        ) : (
+          <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+            <div>
+              <p className="font-editorial text-lg font-medium text-ink">
+                Share what you&apos;re making, learning, and exploring.
+              </p>
+              <p className="mt-0.5 text-xs text-muted">
+                Hobbyroom · Make things. Grow together.
+              </p>
             </div>
-          </div>
+            <div className="flex items-center gap-2">
+              <Link to="/login">
+                <Button variant="outline" size="sm">
+                  Sign in
+                </Button>
+              </Link>
+              <Link to="/register">
+                <Button size="sm">Join Hobbyroom</Button>
+              </Link>
+            </div>
+          </Card>
+        )}
 
-          {/* Category Shortcuts */}
-          {categories.length > 0 && (
-            <div className="mt-7 flex flex-wrap items-center gap-2 border-t border-decant/25 pt-5">
-              <span className="mr-1 text-[11px] font-bold uppercase tracking-[0.14em] text-decant">
-                Explore by interest
-              </span>
-              {categories.slice(0, 8).map((cat) => (
-                <Link
-                  key={cat.id}
-                  to={`/explore/categories/${cat.slug}`}
-                  className="inline-flex min-h-9 items-center rounded-full bg-night/35 px-3.5 text-xs font-bold text-blossom transition-colors hover:bg-decant hover:text-night"
+        {/* Feed Tabs + Search + Topic Filter */}
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-edge pb-3">
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { id: 'for-you', label: 'For You' },
+                  { id: 'following', label: 'Following' },
+                  { id: 'latest', label: 'Latest' },
+                ] as { id: FeedTab; label: string }[]
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    if (tab.id === 'following' && !user) {
+                      navigate('/login');
+                      return;
+                    }
+                    setFeedTab(tab.id);
+                  }}
+                  className={`cursor-pointer rounded-full px-4 py-1.5 text-xs font-bold transition-colors ${
+                    feedTab === tab.id
+                      ? 'bg-action text-on-action'
+                      : 'bg-surface text-muted hover:bg-wash hover:text-ink'
+                  }`}
                 >
-                  {cat.name}
-                </Link>
+                  {tab.label}
+                </button>
               ))}
             </div>
-          )}
-        </section>
 
-        {/* B. Explore Hobbies (Visual Editorial Grid) */}
-        <section>
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-muted">
-                Curiosity & craft
-              </p>
-              <h2 className="mt-1 font-editorial text-3xl font-medium tracking-[-0.035em] text-ink">
-                Explore Hobbies
-              </h2>
+            <div className="flex w-full items-center gap-2 rounded-[10px] border border-edge bg-surface px-3 py-1.5 sm:w-64">
+              <Search className="size-3.5 shrink-0 text-muted" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter by hobby or topic…"
+                className="w-full bg-transparent text-xs text-ink placeholder:text-muted focus:outline-none"
+              />
             </div>
-            <Link
-              to="/explore"
-              className="inline-flex items-center gap-1 text-sm font-bold text-ink hover:underline"
-            >
-              View all hobbies <ArrowRight className="size-4" />
-            </Link>
           </div>
 
-          {hobbiesLoading ? (
-            <Card className="p-8 text-center text-sm text-muted">Loading hobbies…</Card>
-          ) : hobbies.length === 0 ? (
-            <EmptyState
-              icon={<Compass className="size-6" />}
-              title="No hobbies listed yet"
-              description="Start your own custom Hobby Space to bring an interest to life."
-            />
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12">
-              {hobbies.slice(0, 5).map((hobby, idx) => {
-                const isLead = idx === 0;
-                const colClass = isLead
-                  ? 'sm:col-span-2 lg:col-span-6 lg:row-span-2'
-                  : 'lg:col-span-3';
-                const explorerCount =
-                  (hobby.explorer_count ?? 0) + (hobby.community_count ?? 0);
-
-                return (
-                  <Link
-                    key={hobby.id}
-                    to={`/hobbies/${hobby.slug}`}
-                    className={`group block ${colClass}`}
-                  >
-                    <Card className="flex h-full flex-col">
-                      <div
-                        className={`overflow-hidden bg-wash ${
-                          isLead ? 'h-56 sm:h-72 lg:h-80' : 'h-36'
-                        }`}
-                      >
-                        {hobby.cover_url ? (
-                          <img
-                            src={hobby.cover_url}
-                            alt={hobby.name}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                          />
-                        ) : (
-                          <div className="flex h-full items-center justify-center bg-decant/30 font-editorial text-4xl text-plum">
-                            {hobby.name[0]}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex flex-1 flex-col p-4 sm:p-5">
-                        {hobby.category_name && (
-                          <div>
-                            <Badge>{hobby.category_name}</Badge>
-                          </div>
-                        )}
-                        <h3
-                          className={`mt-2 font-editorial font-medium tracking-[-0.03em] text-ink group-hover:underline ${
-                            isLead ? 'text-2xl sm:text-3xl' : 'text-xl'
-                          }`}
-                        >
-                          {hobby.name}
-                        </h3>
-                        <p className="mt-1.5 flex-1 text-sm leading-relaxed text-muted line-clamp-2">
-                          {hobby.description}
-                        </p>
-                        <p className="mt-3 text-xs font-bold text-ink">
-                          {explorerCount > 0
-                            ? `${explorerCount} ${explorerCount === 1 ? 'person' : 'people'} exploring`
-                            : 'Open to explore'}
-                        </p>
-                      </div>
-                    </Card>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* C. Recently Shared (Image-Forward Discovery Gallery) */}
-        <section>
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-muted">
-                From the community
-              </p>
-              <h2 className="mt-1 font-editorial text-3xl font-medium tracking-[-0.035em] text-ink">
-                Recently Shared
-              </h2>
-            </div>
-            <Link
-              to="/explore?tab=records"
-              className="inline-flex items-center gap-1 text-sm font-bold text-ink hover:underline"
-            >
-              Browse public records <ArrowRight className="size-4" />
-            </Link>
-          </div>
-
-          {recordsLoading ? (
-            <Card className="p-8 text-center text-sm text-muted">Loading shared work…</Card>
-          ) : publicRecords.length === 0 ? (
-            <EmptyState
-              icon={<Sparkles className="size-6" />}
-              title="No public records shared yet"
-              description="When makers choose to share a record publicly, their paintings, photos, and experiments appear here."
-            />
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {publicRecords.map((rec) => {
-                const leadMedia = rec.media[0];
-                return (
-                  <Card key={rec.id} className="flex flex-col">
-                    {leadMedia && (
-                      <Link
-                        to={`/records/${rec.id}`}
-                        className="block h-52 overflow-hidden bg-wash"
-                      >
-                        {leadMedia.media_type === 'video' ? (
-                          <video
-                            src={leadMedia.url}
-                            className="h-full w-full object-cover"
-                            muted
-                          />
-                        ) : (
-                          <img
-                            src={leadMedia.url}
-                            alt={rec.title || 'Shared hobby record'}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
-                          />
-                        )}
-                      </Link>
-                    )}
-
-                    <div className="flex flex-1 flex-col p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        {rec.hobby_space_name && (
-                          <Link to={`/my-hobbies/${rec.hobby_space_id}`}>
-                            <Badge>{rec.hobby_space_name}</Badge>
-                          </Link>
-                        )}
-                        {rec.record_type && <Badge>{rec.record_type}</Badge>}
-                      </div>
-
-                      <Link to={`/records/${rec.id}`} className="mt-2.5 block">
-                        <h3 className="font-editorial text-xl font-medium tracking-[-0.025em] text-ink hover:underline">
-                          {rec.title || 'Untitled record'}
-                        </h3>
-                      </Link>
-                      {rec.notes && (
-                        <p className="mt-1.5 flex-1 text-sm leading-relaxed text-muted line-clamp-3">
-                          {rec.notes}
-                        </p>
-                      )}
-
-                      <div className="mt-4 flex items-center justify-between border-t border-edge pt-3">
-                        {rec.author && (
-                          <Link
-                            to={`/profile/${rec.author.username}`}
-                            className="flex min-w-0 items-center gap-2 text-xs font-bold text-ink hover:underline"
-                          >
-                            <Avatar
-                              src={rec.author.avatar_url}
-                              name={rec.author.full_name}
-                              size="sm"
-                            />
-                            <span className="truncate">{rec.author.full_name}</span>
-                          </Link>
-                        )}
-
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={!user || likeRecord.isPending}
-                            onClick={() => likeRecord.mutate(rec)}
-                            className={`flex min-h-8 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-bold hover:bg-wash ${
-                              rec.liked_by_me ? 'text-plum dark:text-blossom' : 'text-muted'
-                            }`}
-                            aria-label="Like record"
-                          >
-                            <Heart
-                              className={`size-3.5 ${rec.liked_by_me ? 'fill-current' : ''}`}
-                            />
-                            <span>{rec.like_count}</span>
-                          </button>
-                          <Link
-                            to={`/records/${rec.id}`}
-                            className="flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-bold text-muted hover:bg-wash hover:text-ink"
-                            aria-label="Comments"
-                          >
-                            <MessageCircle className="size-3.5" />
-                            <span>{rec.comment_count}</span>
-                          </Link>
-                        </div>
-                      </div>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* D. Popular / Interesting Hobby Spaces */}
-        <section>
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-muted">
-                Open notebooks & studios
-              </p>
-              <h2 className="mt-1 font-editorial text-3xl font-medium tracking-[-0.035em] text-ink">
-                Hobby Spaces to Explore
-              </h2>
-            </div>
-            <Link
-              to="/explore?tab=spaces"
-              className="inline-flex items-center gap-1 text-sm font-bold text-ink hover:underline"
-            >
-              All public spaces <ArrowRight className="size-4" />
-            </Link>
-          </div>
-
-          {spacesLoading ? (
-            <Card className="p-8 text-center text-sm text-muted">Loading Hobby Spaces…</Card>
-          ) : publicSpaces.length === 0 ? (
-            <EmptyState
-              icon={<Globe className="size-6" />}
-              title="No public Hobby Spaces yet"
-              description="Make a Hobby Space public whenever you want to share your archive with others."
-            />
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {publicSpaces.map((space) => (
-                <Card key={space.id} className="grid overflow-hidden sm:grid-cols-[170px_1fr]">
-                  <Link
-                    to={`/my-hobbies/${space.id}`}
-                    className="block h-40 bg-wash sm:h-full"
-                  >
-                    {space.cover_url ? (
-                      <img
-                        src={space.cover_url}
-                        alt={space.name}
-                        loading="lazy"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center bg-decant/30 font-editorial text-4xl text-plum">
-                        {space.name[0]}
-                      </div>
-                    )}
-                  </Link>
-                  <div className="flex flex-col p-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge>
-                        <Globe className="size-3" /> Public Space
-                      </Badge>
-                      <span className="text-xs font-bold text-muted">
-                        {space.record_count} {space.record_count === 1 ? 'record' : 'records'}
-                      </span>
-                    </div>
-                    <Link to={`/my-hobbies/${space.id}`} className="mt-2 block">
-                      <h3 className="font-editorial text-2xl font-medium tracking-[-0.03em] text-ink hover:underline">
-                        {space.name}
-                      </h3>
-                    </Link>
-                    <p className="mt-1 flex-1 text-sm text-muted line-clamp-2">
-                      {space.description}
-                    </p>
-                    <div className="mt-3 flex items-center justify-between pt-2 text-xs">
-                      {space.owner && (
-                        <Link
-                          to={`/profile/${space.owner.username}`}
-                          className="font-bold text-ink hover:underline"
-                        >
-                          by {space.owner.full_name}
-                        </Link>
-                      )}
-                      {space.project_count > 0 && (
-                        <span className="inline-flex items-center gap-1 font-bold text-muted">
-                          <FolderKanban className="size-3.5" /> {space.project_count} projects
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* E. Creators to Discover */}
-        <section>
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-[12px] font-bold uppercase tracking-[0.15em] text-muted">
-                Makers & learners
-              </p>
-              <h2 className="mt-1 font-editorial text-3xl font-medium tracking-[-0.035em] text-ink">
-                Creators to Discover
-              </h2>
-            </div>
-            <Link
-              to="/discover"
-              className="inline-flex items-center gap-1 text-sm font-bold text-ink hover:underline"
-            >
-              Find more creators <ArrowRight className="size-4" />
-            </Link>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {creators.map((c) => (
-              <Card key={c.id} className="flex flex-col p-5">
-                <Link to={`/profile/${c.username}`} className="flex items-center gap-3">
-                  <Avatar src={c.avatar_url} name={c.full_name} />
-                  <div className="min-w-0">
-                    <p className="truncate font-bold text-ink hover:underline">{c.full_name}</p>
-                    <p className="truncate text-xs text-muted">@{c.username}</p>
-                  </div>
-                </Link>
-                <p className="mt-3 flex-1 text-sm leading-relaxed text-muted line-clamp-2">
-                  {c.bio || 'Documenting hobbies and experiments on Hobbyroom.'}
-                </p>
-                {c.hobbies && c.hobbies.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {c.hobbies.slice(0, 3).map((h) => (
-                      <Link key={h.id} to={`/hobbies/${h.slug}`}>
-                        <Badge>{h.name}</Badge>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </Card>
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {TOPIC_FILTERS.map((topic) => (
+              <button
+                key={topic.id}
+                type="button"
+                onClick={() => setTopicFilter(topic.id)}
+                className={`shrink-0 cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  topicFilter === topic.id
+                    ? 'border-accent bg-accent text-[#FAF5F0]'
+                    : 'border-edge bg-surface text-muted hover:bg-wash hover:text-ink'
+                }`}
+              >
+                {topic.label}
+              </button>
             ))}
           </div>
-        </section>
+        </div>
+
+        {/* Editorial Community Feed */}
+        {recordsLoading ? (
+          <Card className="p-8 text-center text-sm text-muted">
+            Loading community records…
+          </Card>
+        ) : filteredRecords.length === 0 ? (
+          <EmptyState
+            icon={<Sparkles className="size-6" />}
+            title={
+              feedTab === 'following'
+                ? 'No records from people you follow yet'
+                : 'No matching community records yet'
+            }
+            description={
+              feedTab === 'following'
+                ? 'Follow creators from the Discover sidebar or Explore to see their public records here.'
+                : 'Try clearing your topic filter or share the first record!'
+            }
+            action={
+              <Button variant="outline" onClick={() => setTopicFilter('all')}>
+                Show all hobbies
+              </Button>
+            }
+          />
+        ) : (
+          <div className="space-y-7">
+            {filteredRecords.map((r) => (
+              <article
+                key={r.id}
+                className="overflow-hidden rounded-[18px] border border-edge bg-surface transition-colors"
+              >
+                {/* Author Header */}
+                <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4 pb-3">
+                  <div className="flex items-center gap-3">
+                    {r.author && (
+                      <Link to={`/profile/${r.author.username}`}>
+                        <Avatar
+                          src={r.author.avatar_url}
+                          name={r.author.full_name}
+                          size="md"
+                        />
+                      </Link>
+                    )}
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {r.author && (
+                          <Link
+                            to={`/profile/${r.author.username}`}
+                            className="text-sm font-bold text-ink hover:underline"
+                          >
+                            {r.author.full_name}
+                          </Link>
+                        )}
+                        {r.author && (
+                          <span className="text-xs text-muted">@{r.author.username}</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-muted">
+                        {new Date(r.activity_date || r.created_at).toLocaleDateString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {r.hobby_space_name && (
+                      <Link to={`/my-hobbies/${r.hobby_space_id}`}>
+                        <Badge>{r.hobby_space_name}</Badge>
+                      </Link>
+                    )}
+                    {r.project_title && r.project_id && (
+                      <Link
+                        to={`/projects/${r.project_id}`}
+                        className="inline-flex items-center gap-1 rounded-full border border-edge bg-wash px-2.5 py-0.5 text-[11px] font-bold text-muted hover:text-ink"
+                      >
+                        <FolderKanban className="size-3" /> {r.project_title}
+                      </Link>
+                    )}
+                  </div>
+                </div>
+
+                {/* Image / Video Media (natural aspect ratio) */}
+                {r.media.length > 0 && (
+                  <Link to={`/records/${r.id}`} className="block bg-wash">
+                    {r.media.length === 1 ? (
+                      r.media[0].media_type === 'video' ? (
+                        <video
+                          src={r.media[0].url}
+                          controls
+                          className="max-h-[540px] w-full object-contain"
+                        />
+                      ) : (
+                        <img
+                          src={r.media[0].url}
+                          alt={r.title || 'Hobby record'}
+                          loading="lazy"
+                          className="max-h-[540px] w-full object-cover"
+                        />
+                      )
+                    ) : (
+                      <div className="grid grid-cols-2 gap-1">
+                        {r.media.slice(0, 4).map((m) =>
+                          m.media_type === 'video' ? (
+                            <video
+                              key={m.id}
+                              src={m.url}
+                              className="h-64 w-full object-cover"
+                            />
+                          ) : (
+                            <img
+                              key={m.id}
+                              src={m.url}
+                              alt={r.title || 'Hobby record'}
+                              loading="lazy"
+                              className="h-64 w-full object-cover"
+                            />
+                          ),
+                        )}
+                      </div>
+                    )}
+                  </Link>
+                )}
+
+                {/* Record Title, Notes & Tags */}
+                <div className="px-5 py-4">
+                  <Link to={`/records/${r.id}`} className="block group">
+                    {r.title && (
+                      <h2 className="font-editorial text-xl font-medium tracking-[-0.02em] text-ink group-hover:text-accent">
+                        {r.title}
+                      </h2>
+                    )}
+                    {r.notes && (
+                      <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-muted line-clamp-4">
+                        {r.notes}
+                      </p>
+                    )}
+                  </Link>
+
+                  {r.tags.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {r.tags.map((tag) => (
+                        <Link
+                          key={tag}
+                          to={`/explore?q=${encodeURIComponent(tag)}`}
+                          className="rounded-full bg-wash px-2.5 py-0.5 text-[11px] font-semibold text-muted hover:text-ink"
+                        >
+                          #{tag}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Subtle Interactions */}
+                  <div className="mt-4 flex items-center justify-between border-t border-edge pt-3 text-xs font-bold text-muted">
+                    <div className="flex items-center gap-4">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!user) {
+                            navigate('/login');
+                            return;
+                          }
+                          likeRecord.mutate(r);
+                        }}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 transition-colors hover:text-secondary ${
+                          r.liked_by_me ? 'text-secondary' : ''
+                        }`}
+                      >
+                        <Heart className={`size-4 ${r.liked_by_me ? 'fill-current' : ''}`} />
+                        <span>{r.like_count}</span>
+                      </button>
+
+                      <Link
+                        to={`/records/${r.id}`}
+                        className="inline-flex items-center gap-1.5 transition-colors hover:text-ink"
+                      >
+                        <MessageCircle className="size-4" />
+                        <span>{r.comment_count}</span>
+                      </Link>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!user) {
+                            navigate('/login');
+                            return;
+                          }
+                          saveRecord.mutate(r);
+                        }}
+                        className={`inline-flex cursor-pointer items-center gap-1 transition-colors hover:text-accent ${
+                          r.saved_by_me ? 'text-accent' : ''
+                        }`}
+                        aria-label="Save record"
+                      >
+                        <Bookmark className={`size-4 ${r.saved_by_me ? 'fill-current' : ''}`} />
+                        <span>{r.saved_by_me ? 'Saved' : 'Save'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleShare(r.id)}
+                        className="inline-flex cursor-pointer items-center gap-1 transition-colors hover:text-ink"
+                        aria-label="Share record"
+                      >
+                        {copiedId === r.id ? (
+                          <>
+                            <Check className="size-4 text-accent" />
+                            <span className="text-accent">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Share2 className="size-4" />
+                            <span>Share</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+
+        {/* Tablet / Mobile Discover Fallback (hidden on xl where rightSidebar shows) */}
+        <section className="space-y-4 pt-4 xl:hidden">{discoverSidebar}</section>
       </div>
 
+      <CreateRecordModal open={recordModalOpen} onClose={() => setRecordModalOpen(false)} />
       <CreateSpaceModal open={spaceModalOpen} onClose={() => setSpaceModalOpen(false)} />
     </AppShell>
   );
