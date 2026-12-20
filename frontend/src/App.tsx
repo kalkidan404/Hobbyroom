@@ -3,14 +3,13 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { LandingPage } from './pages/LandingPage';
+import { DiscoverFeedPage } from './pages/DiscoverFeedPage';
+import { SearchPage } from './pages/SearchPage';
+import { YouPage } from './pages/YouPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { OnboardingPage } from './pages/OnboardingPage';
-import { ExplorePage } from './pages/ExplorePage';
-import { HomePage } from './pages/HomePage';
-import { MyHobbiesPage } from './pages/MyHobbiesPage';
 import { HobbySpaceDetailPage } from './pages/HobbySpaceDetailPage';
 import { RecordDetailPage } from './pages/RecordDetailPage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
@@ -18,7 +17,6 @@ import { MyCommunitiesPage } from './pages/MyCommunitiesPage';
 import { CommunityDetailPage } from './pages/CommunityDetailPage';
 import { LearningPage } from './pages/LearningPage';
 import { JourneyDetailPage } from './pages/JourneyDetailPage';
-import { DiscoverPage } from './pages/DiscoverPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { PostDetailPage } from './pages/PostDetailPage';
 import { CreatePostPage } from './pages/CreatePostPage';
@@ -61,14 +59,16 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 export function AppRoutes() {
   return (
     <Routes>
-      {/* Public Routes */}
-      <Route path="/" element={<LandingPage />} />
+      {/* Core Public & Consolidated Routes */}
+      <Route path="/" element={<DiscoverFeedPage />} />
+      <Route path="/search" element={<SearchPage />} />
+      <Route path="/explore" element={<Navigate to="/search" replace />} />
+      <Route path="/explore/categories/:category" element={<SearchPage />} />
+      <Route path="/hobbies/:hobby" element={<SearchPage />} />
+      <Route path="/discover" element={<Navigate to="/search?type=people" replace />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/explore" element={<ExplorePage />} />
-      <Route path="/explore/categories/:category" element={<ExplorePage />} />
-      <Route path="/hobbies/:hobby" element={<ExplorePage />} />
       <Route path="/communities/:community" element={<CommunityDetailPage />} />
       <Route path="/challenges" element={<ChallengesPage />} />
       <Route path="/challenges/:challengeId" element={<ChallengeDetailPage />} />
@@ -76,17 +76,17 @@ export function AppRoutes() {
       <Route path="/posts/:postId" element={<PostDetailPage />} />
       <Route path="/profile/:username" element={<ProfilePage />} />
 
-      {/* Authenticated & Space Routes */}
+      {/* Personal Workspace (You) & Space Routes */}
       <Route path="/onboarding" element={<ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
-      <Route path="/home" element={<HomePage />} />
-      <Route path="/my-hobbies" element={<ProtectedRoute><MyHobbiesPage /></ProtectedRoute>} />
+      <Route path="/you" element={<ProtectedRoute><YouPage /></ProtectedRoute>} />
+      <Route path="/home" element={<Navigate to="/you" replace />} />
+      <Route path="/my-hobbies" element={<Navigate to="/you" replace />} />
       <Route path="/my-hobbies/:spaceId" element={<HobbySpaceDetailPage />} />
       <Route path="/records/:recordId" element={<RecordDetailPage />} />
       <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
       <Route path="/my-communities" element={<ProtectedRoute><MyCommunitiesPage /></ProtectedRoute>} />
       <Route path="/learning" element={<ProtectedRoute><LearningPage /></ProtectedRoute>} />
       <Route path="/learning/:journeyId" element={<ProtectedRoute><JourneyDetailPage /></ProtectedRoute>} />
-      <Route path="/discover" element={<ProtectedRoute><DiscoverPage /></ProtectedRoute>} />
       <Route path="/create-post" element={<ProtectedRoute><CreatePostPage /></ProtectedRoute>} />
       <Route path="/inbox" element={<ProtectedRoute><InboxPage /></ProtectedRoute>} />
       <Route path="/inbox/:conversationId" element={<ProtectedRoute><InboxPage /></ProtectedRoute>} />

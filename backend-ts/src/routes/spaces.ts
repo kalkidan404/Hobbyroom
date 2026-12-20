@@ -603,6 +603,7 @@ spacesRouter.get('/projects', optionalAuth, async (req: AuthenticatedRequest, re
     const currentUserId = req.user?.id ?? null;
     const spaceId = req.query.space_id ? Number(req.query.space_id) : null;
     const scope = String(req.query.scope || 'mine').trim();
+    const username = String(req.query.username || '').trim().toLowerCase();
     const q = String(req.query.q || '').trim();
     const page = Math.max(1, Number(req.query.page || 1));
     const perPage = Math.min(Math.max(1, Number(req.query.per_page || 24)), 50);
@@ -639,6 +640,27 @@ spacesRouter.get('/projects', optionalAuth, async (req: AuthenticatedRequest, re
       where = {
         hobbySpaceId: spaceId,
         ...(isOwner ? {} : { visibility: 'public' }),
+        ...searchFilter,
+      };
+    } else if (username) {
+      const target = await prisma.user.findFirst({
+        where: { username, isActive: true, isSuspended: false },
+        include: { profile: true },
+      });
+      if (!target || blockedIds.includes(target.id)) {
+        return ok(res, [], 200, { page, per_page: perPage, total: 0, pages: 0, has_next: false });
+      }
+      const visibilities = await allowedVisibilitiesFor(target.id, currentUserId);
+      const profileVis = target.profile?.profileVisibility ?? 'public';
+      const isOwn = currentUserId === target.id;
+      const isFol = visibilities.includes('followers');
+      if ((profileVis === 'private' && !isOwn) || (profileVis === 'followers' && !(isOwn || isFol))) {
+        return errorResponse(res, 'FORBIDDEN', 'This profile is private.', 403);
+      }
+      where = {
+        userId: target.id,
+        visibility: { in: visibilities },
+        hobbySpace: { is: { visibility: { in: visibilities } } },
         ...searchFilter,
       };
     } else if (scope === 'public' || currentUserId === null) {
@@ -837,6 +859,7 @@ spacesRouter.get('/records', optionalAuth, async (req: AuthenticatedRequest, res
     const spaceId = req.query.space_id ? Number(req.query.space_id) : null;
     const projectId = req.query.project_id ? Number(req.query.project_id) : null;
     const scope = String(req.query.scope || 'mine').trim();
+    const username = String(req.query.username || '').trim().toLowerCase();
     const tag = String(req.query.tag || '').trim().toLowerCase();
     const q = String(req.query.q || '').trim();
     const recordType = String(req.query.record_type || '').trim();
@@ -892,6 +915,24 @@ spacesRouter.get('/records', optionalAuth, async (req: AuthenticatedRequest, res
       if (currentUserId !== project.userId) {
         where.visibility = { in: visibilities };
       }
+    } else if (username) {
+      const target = await prisma.user.findFirst({
+        where: { username, isActive: true, isSuspended: false },
+        include: { profile: true },
+      });
+      if (!target || blockedIds.includes(target.id)) {
+        return ok(res, [], 200, { page, per_page: perPage, total: 0, pages: 0, has_next: false });
+      }
+      const visibilities = await allowedVisibilitiesFor(target.id, currentUserId);
+      const profileVis = target.profile?.profileVisibility ?? 'public';
+      const isOwn = currentUserId === target.id;
+      const isFol = visibilities.includes('followers');
+      if ((profileVis === 'private' && !isOwn) || (profileVis === 'followers' && !(isOwn || isFol))) {
+        return errorResponse(res, 'FORBIDDEN', 'This profile is private.', 403);
+      }
+      where.userId = target.id;
+      where.visibility = { in: visibilities };
+      where.hobbySpace = { is: { visibility: { in: visibilities } } };
     } else if (scope === 'mine' && currentUserId !== null) {
       where.userId = currentUserId;
     } else if (scope === 'following' && currentUserId !== null) {

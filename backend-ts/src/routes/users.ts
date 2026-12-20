@@ -312,6 +312,153 @@ usersRouter.get('/:username', optionalAuth, async (req: AuthenticatedRequest, re
   }
 });
 
+usersRouter.get('/:username/activity', optionalAuth, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const current = req.user;
+    const username = String(req.params.username || '').toLowerCase();
+    const target = await prisma.user.findFirst({
+      where: { username, isActive: true },
+      include: { profile: true },
+    });
+
+    if (!target || target.isSuspended) {
+      return errorResponse(res, 'NOT_FOUND', 'User not found.', 404);
+    }
+
+    const blockedIds = await getBlockedIdsFor(current?.id);
+    if (current && blockedIds.includes(target.id)) {
+      return errorResponse(res, 'FORBIDDEN', 'Profile is unavailable.', 403);
+    }
+
+    const visibility = target.profile?.profileVisibility ?? 'public';
+    const isOwn = current !== undefined && current.id === target.id;
+    const isFollowing = current
+      ? (await prisma.follow.findUnique({
+          where: { followerId_followingId: { followerId: current.id, followingId: target.id } },
+        })) !== null
+      : false;
+
+    if (visibility === 'private' && !isOwn) {
+      return errorResponse(res, 'FORBIDDEN', 'This profile is private.', 403);
+    }
+    if (visibility === 'followers' && !(isOwn || isFollowing)) {
+      return errorResponse(res, 'FORBIDDEN', 'Only followers can view this profile.', 403);
+    }
+
+    const allowedVisibilities = isOwn
+      ? ['private', 'followers', 'public']
+      : isFollowing
+        ? ['public', 'followers']
+        : ['public'];
+
+    const currentYear = new Date().getUTCFullYear();
+    const rawYear = Number(req.query.year || currentYear);
+    const year = Number.isInteger(rawYear) && rawYear >= 1970 && rawYear <= 2100 ? rawYear : currentYear;
+    const start = new Date(Date.UTC(year, 0, 1));
+    const end = new Date(Date.UTC(year, 11, 31));
+
+    const recordWhere = {
+      userId: target.id,
+      isRemoved: false,
+      visibility: { in: allowedVisibilities },
+      hobbySpace: { is: { visibility: { in: allowedVisibilities } } },
+    };
+
+    const [spaces, projectGroups, recordAgg, allDates, yearSpaceGroups] = await Promise.all([
+      prisma.hobbySpace.findMany({
+        where: { userId: target.id, visibility: { in: allowedVisibilities } },
+        select: { id: true, name: true },
+      }),
+      prisma.project.groupBy({
+        by: ['status'],
+        where: {
+          userId: target.id,
+          visibility: { in: allowedVisibilities },
+          hobbySpace: { is: { visibility: { in: allowedVisibilities } } },
+        },
+        _count: { id: true },
+      }),
+      prisma.hobbyRecord.aggregate({
+        where: recordWhere,
+        _count: { id: true },
+        _min: { activityDate: true },
+        _max: { activityDate: true },
+      }),
+      prisma.hobbyRecord.groupBy({
+        by: ['activityDate'],
+        where: recordWhere,
+        _count: { id: true },
+      }),
+      prisma.hobbyRecord.groupBy({
+        by: ['activityDate', 'hobbySpaceId'],
+        where: {
+          ...recordWhere,
+          activityDate: { gte: start, lte: end },
+        },
+        _count: { id: true },
+      }),
+    ]);
+
+    const spaceNameById = new Map(spaces.map((s) => [s.id, s.name]));
+    const dayMap = new Map<string, { count: number; spaces: Map<number, number> }>();
+
+    for (const row of yearSpaceGroups) {
+      const dateKey = row.activityDate.toISOString().slice(0, 10);
+      let entry = dayMap.get(dateKey);
+      if (!entry) {
+        entry = { count: 0, spaces: new Map() };
+        dayMap.set(dateKey, entry);
+      }
+      entry.count += row._count.id;
+      entry.spaces.set(
+        row.hobbySpaceId,
+        (entry.spaces.get(row.hobbySpaceId) ?? 0) + row._count.id,
+      );
+    }
+
+    const days = Array.from(dayMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, entry]) => ({
+        date,
+        count: entry.count,
+        spaces: Array.from(entry.spaces.entries()).map(([spaceId, count]) => ({
+          space_id: spaceId,
+          space_name: spaceNameById.get(spaceId) ?? 'Hobby Space',
+          count,
+        })),
+      }));
+
+    const yearsSet = new Set<number>([currentYear, year]);
+    for (const row of allDates) {
+      yearsSet.add(row.activityDate.getUTCFullYear());
+    }
+    const availableYears = Array.from(yearsSet).sort((a, b) => b - a);
+    const totalProjects = projectGroups.reduce((acc, g) => acc + g._count.id, 0);
+    const completedProjects =
+      projectGroups.find((g) => g.status === 'completed')?._count.id ?? 0;
+
+    return ok(res, {
+      year,
+      available_years: availableYears,
+      total_spaces: spaces.length,
+      total_records: recordAgg._count.id,
+      total_projects: totalProjects,
+      completed_projects: completedProjects,
+      first_activity_date: recordAgg._min.activityDate
+        ? recordAgg._min.activityDate.toISOString().slice(0, 10)
+        : null,
+      last_activity_date: recordAgg._max.activityDate
+        ? recordAgg._max.activityDate.toISOString().slice(0, 10)
+        : null,
+      total_records_in_year: days.reduce((acc, d) => acc + d.count, 0),
+      active_days_in_year: days.length,
+      days,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 usersRouter.post('/:username/follow', requireAuth, async (req: AuthenticatedRequest, res, next) => {
   try {
     const current = req.user!;
