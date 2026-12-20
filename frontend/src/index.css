@@ -1,17 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #FAF7FC;
-  --surface: #FFFFFF;
-  --surface-elevated: #F0E6F7;
+  --bg: #f1efee;
+  --surface: #f8f7f6;
+  --surface-elevated: #e7e2df;
   --surface-alt: var(--surface-elevated);
-  --border: #D8C3E8;
-  --text: #1D072B;
-  --text-muted: #5E4670;
-  --accent: #470A68;
-  --accent-secondary: #7E22CE;
-  --primary: var(--accent);
-  --secondary: var(--accent-secondary);
+  --border: #cdc5bf;
+  --text: #24201e;
+  --text-muted: #5e5652;
+  --accent: #634b3e;
+  --accent-secondary: #4d372d;
+  --primary: #24201e;
+  --secondary: #634b3e;
 
   --canvas: var(--bg);
   --paper: var(--surface);
@@ -19,33 +19,39 @@
   --ink: var(--text);
   --muted: var(--text-muted);
   --edge: var(--border);
-  --control-edge: var(--border);
-  --rose: var(--accent-secondary);
-  --action: var(--accent);
-  --action-hover: var(--accent-secondary);
-  --on-action: #FAF7FC;
+  --control-edge: #8e827a;
+  --rose: var(--accent);
+  --action: #24201e;
+  --action-hover: #634b3e;
+  --on-action: #f1efee;
 
-  --blossom: #FAF7FC;
-  --decant: #F0E6F7;
-  --moon: #7E22CE;
-  --plum: #470A68;
-  --night: #1D072B;
+  --blossom: #f1efee;
+  --decant: #e7e2df;
+  --moon: #634b3e;
+  --plum: #24201e;
+  --night: #24201e;
+
+  --heat-0: #dedad7;
+  --heat-1: #b8aaa0;
+  --heat-2: #968071;
+  --heat-3: #72594b;
+  --heat-4: #4d372d;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #12061A;
-    --surface: #1E0B2B;
-    --surface-elevated: #2C123E;
+    --bg: #121a14;
+    --surface: #18221a;
+    --surface-elevated: #1d291f;
     --surface-alt: var(--surface-elevated);
-    --border: #470A68;
-    --text: #F5EEFA;
-    --text-muted: #B89EC9;
-    --accent: #C084FC;
-    --accent-secondary: #E2C7FF;
-    --primary: var(--accent);
-    --secondary: var(--accent-secondary);
+    --border: #364538;
+    --text: #e8e8de;
+    --text-muted: #b6bcaf;
+    --accent: #c9ad79;
+    --accent-secondary: #bbcab1;
+    --primary: #e8e8de;
+    --secondary: #c9ad79;
 
     --canvas: var(--bg);
     --paper: var(--surface);
@@ -53,33 +59,39 @@
     --ink: var(--text);
     --muted: var(--text-muted);
     --edge: var(--border);
-    --control-edge: var(--border);
+    --control-edge: #687b68;
     --rose: var(--accent);
-    --action: var(--accent);
-    --action-hover: var(--accent-secondary);
-    --on-action: #12061A;
+    --action: #e8e8de;
+    --action-hover: #c9ad79;
+    --on-action: #121a14;
 
-    --blossom: #F5EEFA;
-    --decant: #E2C7FF;
-    --moon: #C084FC;
-    --plum: #470A68;
-    --night: #12061A;
+    --blossom: #e8e8de;
+    --decant: #c9ad79;
+    --moon: #c9ad79;
+    --plum: #1d291f;
+    --night: #121a14;
+
+    --heat-0: #263429;
+    --heat-1: #547057;
+    --heat-2: #729075;
+    --heat-3: #97ac91;
+    --heat-4: #bbcab1;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #12061A;
-  --surface: #1E0B2B;
-  --surface-elevated: #2C123E;
+  --bg: #121a14;
+  --surface: #18221a;
+  --surface-elevated: #1d291f;
   --surface-alt: var(--surface-elevated);
-  --border: #470A68;
-  --text: #F5EEFA;
-  --text-muted: #B89EC9;
-  --accent: #C084FC;
-  --accent-secondary: #E2C7FF;
-  --primary: var(--accent);
-  --secondary: var(--accent-secondary);
+  --border: #364538;
+  --text: #e8e8de;
+  --text-muted: #b6bcaf;
+  --accent: #c9ad79;
+  --accent-secondary: #bbcab1;
+  --primary: #e8e8de;
+  --secondary: #c9ad79;
 
   --canvas: var(--bg);
   --paper: var(--surface);
@@ -87,17 +99,23 @@
   --ink: var(--text);
   --muted: var(--text-muted);
   --edge: var(--border);
-  --control-edge: var(--border);
+  --control-edge: #687b68;
   --rose: var(--accent);
-  --action: var(--accent);
-  --action-hover: var(--accent-secondary);
-  --on-action: #12061A;
+  --action: #e8e8de;
+  --action-hover: #c9ad79;
+  --on-action: #121a14;
 
-  --blossom: #F5EEFA;
-  --decant: #E2C7FF;
-  --moon: #C084FC;
-  --plum: #470A68;
-  --night: #12061A;
+  --blossom: #e8e8de;
+  --decant: #c9ad79;
+  --moon: #c9ad79;
+  --plum: #1d291f;
+  --night: #121a14;
+
+  --heat-0: #263429;
+  --heat-1: #547057;
+  --heat-2: #729075;
+  --heat-3: #97ac91;
+  --heat-4: #bbcab1;
 }
 
 @theme {
@@ -110,6 +128,11 @@
   --color-accent: var(--accent);
   --color-accent-secondary: var(--accent-secondary);
   --color-border: var(--border);
+  --color-heat-0: var(--heat-0);
+  --color-heat-1: var(--heat-1);
+  --color-heat-2: var(--heat-2);
+  --color-heat-3: var(--heat-3);
+  --color-heat-4: var(--heat-4);
 
   --color-canvas: var(--canvas);
   --color-paper: var(--paper);

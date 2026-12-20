@@ -22,10 +22,38 @@ function slugify(text: string): string {
   return s || 'item';
 }
 
-function parseDate(val?: string | null): Date {
-  if (!val) return new Date();
+function toUtcDate(val: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(val.trim());
+  if (m) {
+    const year = Number(m[1]);
+    const month = Number(m[2]) - 1;
+    const day = Number(m[3]);
+    const d = new Date(Date.UTC(year, month, day));
+    if (!Number.isNaN(d.getTime())) return d;
+  }
   const d = new Date(val);
-  return Number.isNaN(d.getTime()) ? new Date() : d;
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+function parseDate(val?: string | null): Date {
+  if (val) {
+    const parsed = toUtcDate(val);
+    if (parsed) return parsed;
+  }
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+function toDateKey(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function yearRangeUtc(year: number): { start: Date; end: Date } {
+  return {
+    start: new Date(Date.UTC(year, 0, 1)),
+    end: new Date(Date.UTC(year, 11, 31)),
+  };
 }
 
 function parseTagsInput(raw: unknown): string[] {
@@ -50,6 +78,19 @@ async function isFollowing(followerId: number, followingId: number): Promise<boo
     where: { followerId_followingId: { followerId, followingId } },
   });
   return row !== null;
+}
+
+async function allowedVisibilitiesFor(
+  ownerId: number,
+  currentUserId: number | null,
+): Promise<string[]> {
+  if (currentUserId !== null && currentUserId === ownerId) {
+    return ['private', 'followers', 'public'];
+  }
+  if (currentUserId !== null && (await isFollowing(currentUserId, ownerId))) {
+    return ['public', 'followers'];
+  }
+  return ['public'];
 }
 
 async function canViewSpace(
@@ -253,6 +294,107 @@ spacesRouter.post('/spaces', requireAuth, async (req: AuthenticatedRequest, res,
   }
 });
 
+spacesRouter.get('/spaces/activity', requireAuth, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const currentYear = new Date().getUTCFullYear();
+    const rawYear = Number(req.query.year || currentYear);
+    const year = Number.isInteger(rawYear) && rawYear >= 1970 && rawYear <= 2100 ? rawYear : currentYear;
+    const { start, end } = yearRangeUtc(year);
+
+    const [spaces, projectGroups, recordAgg, allDates, yearSpaceGroups] = await Promise.all([
+      prisma.hobbySpace.findMany({
+        where: { userId },
+        select: { id: true, name: true, startedAt: true },
+      }),
+      prisma.project.groupBy({
+        by: ['status'],
+        where: { userId },
+        _count: { id: true },
+      }),
+      prisma.hobbyRecord.aggregate({
+        where: { userId, isRemoved: false },
+        _count: { id: true },
+        _min: { activityDate: true },
+        _max: { activityDate: true },
+      }),
+      prisma.hobbyRecord.groupBy({
+        by: ['activityDate'],
+        where: { userId, isRemoved: false },
+        _count: { id: true },
+      }),
+      prisma.hobbyRecord.groupBy({
+        by: ['activityDate', 'hobbySpaceId'],
+        where: {
+          userId,
+          isRemoved: false,
+          activityDate: { gte: start, lte: end },
+        },
+        _count: { id: true },
+      }),
+    ]);
+
+    const spaceNameById = new Map(spaces.map((s) => [s.id, s.name]));
+    const dayMap = new Map<string, { count: number; spaces: Map<number, number> }>();
+
+    for (const row of yearSpaceGroups) {
+      const dateKey = toDateKey(row.activityDate);
+      let entry = dayMap.get(dateKey);
+      if (!entry) {
+        entry = { count: 0, spaces: new Map() };
+        dayMap.set(dateKey, entry);
+      }
+      entry.count += row._count.id;
+      entry.spaces.set(
+        row.hobbySpaceId,
+        (entry.spaces.get(row.hobbySpaceId) ?? 0) + row._count.id,
+      );
+    }
+
+    const days = Array.from(dayMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, entry]) => ({
+        date,
+        count: entry.count,
+        spaces: Array.from(entry.spaces.entries()).map(([spaceId, count]) => ({
+          space_id: spaceId,
+          space_name: spaceNameById.get(spaceId) ?? 'Hobby Space',
+          count,
+        })),
+      }));
+
+    const yearsSet = new Set<number>([currentYear, year]);
+    for (const row of allDates) {
+      yearsSet.add(row.activityDate.getUTCFullYear());
+    }
+    const availableYears = Array.from(yearsSet).sort((a, b) => b - a);
+
+    const totalProjects = projectGroups.reduce((acc, g) => acc + g._count.id, 0);
+    const completedProjects =
+      projectGroups.find((g) => g.status === 'completed')?._count.id ?? 0;
+
+    return ok(res, {
+      year,
+      available_years: availableYears,
+      total_spaces: spaces.length,
+      total_records: recordAgg._count.id,
+      total_projects: totalProjects,
+      completed_projects: completedProjects,
+      first_activity_date: recordAgg._min.activityDate
+        ? toDateKey(recordAgg._min.activityDate)
+        : null,
+      last_activity_date: recordAgg._max.activityDate
+        ? toDateKey(recordAgg._max.activityDate)
+        : null,
+      total_records_in_year: days.reduce((acc, d) => acc + d.count, 0),
+      active_days_in_year: days.length,
+      days,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 spacesRouter.get('/spaces/:id', optionalAuth, async (req: AuthenticatedRequest, res, next) => {
   try {
     const spaceId = Number(req.params.id);
@@ -277,6 +419,104 @@ spacesRouter.get('/spaces/:id', optionalAuth, async (req: AuthenticatedRequest, 
     }
 
     return ok(res, serializeSpace(space, req.user?.id ?? null));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+spacesRouter.get('/spaces/:id/activity', optionalAuth, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const currentUserId = req.user?.id ?? null;
+    const spaceId = Number(req.params.id);
+    if (!Number.isInteger(spaceId)) {
+      return errorResponse(res, 'NOT_FOUND', 'Hobby space not found.', 404);
+    }
+
+    const space = await prisma.hobbySpace.findUnique({ where: { id: spaceId } });
+    if (!space) {
+      return errorResponse(res, 'NOT_FOUND', 'Hobby space not found.', 404);
+    }
+    if (!(await canViewSpace(space, currentUserId))) {
+      return errorResponse(res, 'FORBIDDEN', 'This hobby space is private.', 403);
+    }
+
+    const visibilities = await allowedVisibilitiesFor(space.userId, currentUserId);
+    const currentYear = new Date().getUTCFullYear();
+    const rawYear = Number(req.query.year || currentYear);
+    const year = Number.isInteger(rawYear) && rawYear >= 1970 && rawYear <= 2100 ? rawYear : currentYear;
+    const { start, end } = yearRangeUtc(year);
+
+    const recordWhere = {
+      hobbySpaceId: space.id,
+      isRemoved: false,
+      visibility: { in: visibilities },
+    };
+
+    const [projectGroups, recordAgg, allDates, yearGroups] = await Promise.all([
+      prisma.project.groupBy({
+        by: ['status'],
+        where: { hobbySpaceId: space.id, visibility: { in: visibilities } },
+        _count: { id: true },
+      }),
+      prisma.hobbyRecord.aggregate({
+        where: recordWhere,
+        _count: { id: true },
+        _min: { activityDate: true },
+        _max: { activityDate: true },
+      }),
+      prisma.hobbyRecord.groupBy({
+        by: ['activityDate'],
+        where: recordWhere,
+        _count: { id: true },
+      }),
+      prisma.hobbyRecord.groupBy({
+        by: ['activityDate'],
+        where: {
+          ...recordWhere,
+          activityDate: { gte: start, lte: end },
+        },
+        _count: { id: true },
+      }),
+    ]);
+
+    const dayMap = new Map<string, number>();
+    for (const row of yearGroups) {
+      const dateKey = toDateKey(row.activityDate);
+      dayMap.set(dateKey, (dayMap.get(dateKey) ?? 0) + row._count.id);
+    }
+
+    const days = Array.from(dayMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, count]) => ({ date, count }));
+
+    const yearsSet = new Set<number>([currentYear, year]);
+    for (const row of allDates) {
+      yearsSet.add(row.activityDate.getUTCFullYear());
+    }
+    const availableYears = Array.from(yearsSet).sort((a, b) => b - a);
+
+    const totalProjects = projectGroups.reduce((acc, g) => acc + g._count.id, 0);
+    const completedProjects =
+      projectGroups.find((g) => g.status === 'completed')?._count.id ?? 0;
+
+    return ok(res, {
+      space_id: space.id,
+      year,
+      available_years: availableYears,
+      started_at: space.startedAt ? toDateKey(space.startedAt) : null,
+      total_records: recordAgg._count.id,
+      total_projects: totalProjects,
+      completed_projects: completedProjects,
+      first_activity_date: recordAgg._min.activityDate
+        ? toDateKey(recordAgg._min.activityDate)
+        : null,
+      last_activity_date: recordAgg._max.activityDate
+        ? toDateKey(recordAgg._max.activityDate)
+        : null,
+      total_records_in_year: days.reduce((acc, d) => acc + d.count, 0),
+      active_days_in_year: days.length,
+      days,
+    });
   } catch (err) {
     return next(err);
   }
@@ -599,6 +839,12 @@ spacesRouter.get('/records', optionalAuth, async (req: AuthenticatedRequest, res
     const scope = String(req.query.scope || 'mine').trim();
     const tag = String(req.query.tag || '').trim().toLowerCase();
     const q = String(req.query.q || '').trim();
+    const recordType = String(req.query.record_type || '').trim();
+    const sort = String(req.query.sort || 'newest').trim().toLowerCase() === 'oldest' ? 'oldest' : 'newest';
+    const dateExact = req.query.date ? toUtcDate(String(req.query.date)) : null;
+    const dateFrom = req.query.date_from ? toUtcDate(String(req.query.date_from)) : null;
+    const dateTo = req.query.date_to ? toUtcDate(String(req.query.date_to)) : null;
+    const hasMedia = String(req.query.has_media || '').trim().toLowerCase();
     const page = Math.max(1, Number(req.query.page || 1));
     const perPage = Math.min(Math.max(1, Number(req.query.per_page || 15)), 50);
 
@@ -625,9 +871,13 @@ spacesRouter.get('/records', optionalAuth, async (req: AuthenticatedRequest, res
       if (!(await canViewSpace(space, currentUserId))) {
         return errorResponse(res, 'FORBIDDEN', 'This hobby space is private.', 403);
       }
+      const visibilities = await allowedVisibilitiesFor(space.userId, currentUserId);
       where.hobbySpaceId = spaceId;
       if (currentUserId !== space.userId) {
-        where.visibility = 'public';
+        where.visibility = { in: visibilities };
+      }
+      if (projectId !== null && Number.isInteger(projectId)) {
+        where.projectId = projectId;
       }
     } else if (projectId !== null && Number.isInteger(projectId)) {
       const project = await prisma.project.findUnique({
@@ -637,9 +887,10 @@ spacesRouter.get('/records', optionalAuth, async (req: AuthenticatedRequest, res
       if (!project || !(await canViewProject(project, currentUserId))) {
         return errorResponse(res, 'FORBIDDEN', 'This project is private or unavailable.', 403);
       }
+      const visibilities = await allowedVisibilitiesFor(project.userId, currentUserId);
       where.projectId = projectId;
       if (currentUserId !== project.userId) {
-        where.visibility = 'public';
+        where.visibility = { in: visibilities };
       }
     } else if (scope === 'mine' && currentUserId !== null) {
       where.userId = currentUserId;
@@ -660,6 +911,25 @@ spacesRouter.get('/records', optionalAuth, async (req: AuthenticatedRequest, res
       where.owner = { is: { isActive: true, isSuspended: false } };
     }
 
+    if (recordType) {
+      where.recordType = recordType;
+    }
+
+    if (dateExact) {
+      where.activityDate = dateExact;
+    } else if (dateFrom || dateTo) {
+      where.activityDate = {
+        ...(dateFrom ? { gte: dateFrom } : {}),
+        ...(dateTo ? { lte: dateTo } : {}),
+      };
+    }
+
+    if (hasMedia === 'image' || hasMedia === 'video') {
+      where.media = { some: { mediaType: hasMedia } };
+    } else if (hasMedia === 'any') {
+      where.media = { some: {} };
+    }
+
     if (q) {
       where.OR = [
         { title: { contains: q, mode: 'insensitive' } },
@@ -672,12 +942,17 @@ spacesRouter.get('/records', optionalAuth, async (req: AuthenticatedRequest, res
       where.recordTags = { some: { tag: { slug: slugify(tag) } } };
     }
 
+    const orderBy =
+      sort === 'oldest'
+        ? [{ activityDate: 'asc' as const }, { createdAt: 'asc' as const }]
+        : [{ activityDate: 'desc' as const }, { createdAt: 'desc' as const }];
+
     const [total, items] = await Promise.all([
       prisma.hobbyRecord.count({ where }),
       prisma.hobbyRecord.findMany({
         where,
         include: RECORD_INCLUDE,
-        orderBy: [{ activityDate: 'desc' }, { createdAt: 'desc' }],
+        orderBy,
         skip: (page - 1) * perPage,
         take: perPage,
       }),

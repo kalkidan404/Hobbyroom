@@ -9,31 +9,37 @@ import { Button } from '../components/ui/Button';
 import { Tabs } from '../components/ui/Tabs';
 import { Input, Select, Textarea } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
-import { ProgressBar } from '../components/ui/ProgressBar';
 import { EmptyState } from '../components/ui/EmptyState';
 import { RecordCard } from '../components/domain/RecordCard';
 import { CreateRecordModal } from '../components/domain/CreateRecordModal';
+import { ContributionGraph } from '../components/domain/ContributionGraph';
+import { ProgressOverview } from '../components/domain/ProgressOverview';
+import { HobbyTimeline } from '../components/domain/HobbyTimeline';
+import { VisualGallery } from '../components/domain/VisualGallery';
+import { SpaceMilestones } from '../components/domain/SpaceMilestones';
 import { api } from '../services/api';
-import type { HobbyRecord, HobbySpace, LearningJourney, Project } from '../types';
+import { formatCalendarDate } from '../utils/date';
+import type { HobbyRecord, HobbySpace, Project, SpaceActivityResponse } from '../types';
 
 export function HobbySpaceDetailPage() {
   const { spaceId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState('records');
+  const [tab, setTab] = useState('overview');
   const [recordModalOpen, setRecordModalOpen] = useState(false);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
-  const [tagFilter, setTagFilter] = useState('');
+  const [activityYear, setActivityYear] = useState(() => new Date().getUTCFullYear());
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   // Project modal state
   const [projTitle, setProjTitle] = useState('');
   const [projDesc, setProjDesc] = useState('');
-  const [projVisibility, setProjVisibility] = useState<'private' | 'public'>('private');
+  const [projVisibility, setProjVisibility] = useState<'private' | 'public' | 'followers'>('private');
 
   // Space settings state
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
-  const [editVisibility, setEditVisibility] = useState<'private' | 'public'>('private');
+  const [editVisibility, setEditVisibility] = useState<'private' | 'public' | 'followers'>('private');
   const [editTags, setEditTags] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
 
@@ -50,26 +56,30 @@ export function HobbySpaceDetailPage() {
     setEditTags((space.tags || []).join(', '));
   }, [space]);
 
-  const { data: recordsRes } = useQuery({
-    queryKey: ['records', 'space', spaceId, tagFilter],
-    queryFn: async () => {
-      const params = new URLSearchParams({ space_id: String(spaceId) });
-      if (tagFilter) params.set('tag', tagFilter);
-      return (await api.get(`/records?${params.toString()}`)).data;
-    },
+  const { data: activityData, isLoading: activityLoading } = useQuery<SpaceActivityResponse>({
+    queryKey: ['space-activity', spaceId, activityYear],
+    queryFn: async () =>
+      (await api.get(`/spaces/${spaceId}/activity?year=${activityYear}`)).data.data,
     enabled: Boolean(space),
+  });
+
+  const { data: selectedDateRecordsRes, isLoading: dateRecordsLoading } = useQuery({
+    queryKey: ['records', 'space', spaceId, 'date', selectedDate],
+    queryFn: async () =>
+      (await api.get(`/records?space_id=${spaceId}&date=${selectedDate}&per_page=50`)).data,
+    enabled: Boolean(space && selectedDate && tab === 'overview'),
+  });
+
+  const { data: recentRecordsRes } = useQuery({
+    queryKey: ['records', 'space-recent', spaceId],
+    queryFn: async () => (await api.get(`/records?space_id=${spaceId}&per_page=3`)).data,
+    enabled: Boolean(space && tab === 'overview' && !selectedDate),
   });
 
   const { data: projects = [] } = useQuery<Project[]>({
     queryKey: ['projects', spaceId],
     queryFn: async () => (await api.get(`/projects?space_id=${spaceId}`)).data.data,
     enabled: Boolean(space),
-  });
-
-  const { data: journeys = [] } = useQuery<LearningJourney[]>({
-    queryKey: ['journeys', 'space', spaceId],
-    queryFn: async () => (await api.get(`/journeys?space_id=${spaceId}`)).data.data,
-    enabled: Boolean(space) && tab === 'goals',
   });
 
   const createProject = useMutation({
@@ -131,7 +141,8 @@ export function HobbySpaceDetailPage() {
     );
   }
 
-  const records: HobbyRecord[] = recordsRes?.data ?? [];
+  const recentRecords: HobbyRecord[] = recentRecordsRes?.data ?? [];
+  const selectedDateRecords: HobbyRecord[] = selectedDateRecordsRes?.data ?? [];
 
   return (
     <AppShell>
@@ -156,6 +167,10 @@ export function HobbySpaceDetailPage() {
                       <>
                         <Lock className="size-3" /> Private Space
                       </>
+                    ) : space.visibility === 'followers' ? (
+                      <>
+                        <Globe className="size-3" /> Followers Only
+                      </>
                     ) : (
                       <>
                         <Globe className="size-3" /> Public Space
@@ -164,7 +179,7 @@ export function HobbySpaceDetailPage() {
                   </Badge>
                   {space.started_at && (
                     <span className="text-xs font-bold text-muted">
-                      Started {space.started_at}
+                      Started {formatCalendarDate(space.started_at)}
                     </span>
                   )}
                 </div>
@@ -202,9 +217,10 @@ export function HobbySpaceDetailPage() {
         <Tabs
           tabs={[
             { id: 'overview', label: 'Overview' },
-            { id: 'records', label: 'Records', count: space.record_count },
+            { id: 'timeline', label: 'Timeline', count: space.record_count },
             { id: 'projects', label: 'Projects', count: space.project_count },
-            { id: 'goals', label: 'Goals & Milestones' },
+            { id: 'gallery', label: 'Gallery' },
+            { id: 'milestones', label: 'Milestones' },
             ...(space.is_owner ? [{ id: 'settings', label: 'Settings' }] : []),
           ]}
           active={tab}
@@ -213,71 +229,82 @@ export function HobbySpaceDetailPage() {
 
         {tab === 'overview' && (
           <div className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Card className="p-5">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-muted">
-                  Chronological archive
-                </p>
-                <p className="mt-1 font-editorial text-3xl font-medium text-ink">
-                  {space.record_count} {space.record_count === 1 ? 'record' : 'records'}
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  Every note, photo, experiment, and practice session you&apos;ve saved here.
-                </p>
-              </Card>
-              <Card className="p-5">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-muted">
-                  Optional projects
-                </p>
-                <p className="mt-1 font-editorial text-3xl font-medium text-ink">
-                  {space.project_count} {space.project_count === 1 ? 'project' : 'projects'}
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  Group records around a specific piece, build, or goal whenever helpful.
-                </p>
-              </Card>
-            </div>
-            {records.slice(0, 3).map((r) => (
-              <RecordCard key={r.id} record={r} showAuthor={false} />
-            ))}
+            <ProgressOverview
+              totalRecords={activityData?.total_records ?? space.record_count}
+              totalProjects={activityData?.total_projects ?? space.project_count}
+              completedProjects={activityData?.completed_projects ?? 0}
+              startedAt={activityData?.started_at ?? space.started_at}
+              firstActivityDate={activityData?.first_activity_date ?? null}
+              lastActivityDate={activityData?.last_activity_date ?? null}
+            />
+
+            <ContributionGraph
+              year={activityYear}
+              availableYears={activityData?.available_years ?? [activityYear]}
+              onYearChange={(y) => {
+                setActivityYear(y);
+                setSelectedDate(null);
+              }}
+              days={activityData?.days ?? []}
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
+              totalInYear={activityData?.total_records_in_year}
+              activeDaysInYear={activityData?.active_days_in_year}
+              isLoading={activityLoading}
+            />
+
+            {selectedDate ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-editorial text-2xl font-medium text-ink">
+                    Activity on {formatCalendarDate(selectedDate)}
+                  </h3>
+                  <Button variant="outline" size="sm" onClick={() => setTab('timeline')}>
+                    View in Timeline
+                  </Button>
+                </div>
+                {dateRecordsLoading ? (
+                  <Card className="p-6 text-sm text-muted">Loading records for this date…</Card>
+                ) : selectedDateRecords.length === 0 ? (
+                  <Card className="p-6 text-sm text-muted">
+                    No documented records on {formatCalendarDate(selectedDate)}.
+                  </Card>
+                ) : (
+                  <div className="space-y-4">
+                    {selectedDateRecords.map((r) => (
+                      <RecordCard key={r.id} record={r} showAuthor={false} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : recentRecords.length > 0 ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-editorial text-2xl font-medium text-ink">
+                    Recent Entries
+                  </h3>
+                  <Button variant="outline" size="sm" onClick={() => setTab('timeline')}>
+                    Browse full timeline →
+                  </Button>
+                </div>
+                <div className="space-y-4">
+                  {recentRecords.map((r) => (
+                    <RecordCard key={r.id} record={r} showAuthor={false} />
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         )}
 
-        {tab === 'records' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Input
-                value={tagFilter}
-                onChange={(e) => setTagFilter(e.target.value)}
-                placeholder="Filter by tag…"
-                className="max-w-xs"
-              />
-              {space.is_owner && (
-                <Button variant="primary" size="sm" onClick={() => setRecordModalOpen(true)}>
-                  <Plus className="size-4" /> Add record
-                </Button>
-              )}
-            </div>
-            {records.length === 0 ? (
-              <EmptyState
-                title="No records yet"
-                description="Document a practice session, an experiment, or a finished piece."
-                action={
-                  space.is_owner ? (
-                    <Button variant="primary" onClick={() => setRecordModalOpen(true)}>
-                      Add first record
-                    </Button>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <div className="space-y-4">
-                {records.map((r) => (
-                  <RecordCard key={r.id} record={r} showAuthor={false} />
-                ))}
-              </div>
-            )}
-          </div>
+        {tab === 'timeline' && (
+          <HobbyTimeline
+            spaceId={space.id}
+            isOwner={space.is_owner}
+            selectedDate={selectedDate}
+            onClearSelectedDate={() => setSelectedDate(null)}
+            onAddRecord={() => setRecordModalOpen(true)}
+          />
         )}
 
         {tab === 'projects' && (
@@ -319,36 +346,12 @@ export function HobbySpaceDetailPage() {
           </div>
         )}
 
-        {tab === 'goals' && (
-          <div className="space-y-4">
-            <Card className="p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-editorial text-2xl font-medium text-ink">
-                    Optional Goals & Milestones
-                  </h2>
-                  <p className="text-sm text-muted">
-                    Use structured milestones only if they help this hobby—never required.
-                  </p>
-                </div>
-                <Link to="/learning">
-                  <Button variant="outline" size="sm">
-                    Open Learning Journeys
-                  </Button>
-                </Link>
-              </div>
-            </Card>
-            {journeys.map((j) => (
-              <Card key={j.id} className="p-5">
-                <Link to={`/learning/${j.id}`} className="font-editorial text-xl font-medium text-ink hover:underline">
-                  {j.title}
-                </Link>
-                <div className="mt-2">
-                  <ProgressBar value={j.progress_percent} />
-                </div>
-              </Card>
-            ))}
-          </div>
+        {tab === 'gallery' && (
+          <VisualGallery spaceId={space.id} projects={projects} />
+        )}
+
+        {tab === 'milestones' && (
+          <SpaceMilestones space={space} />
         )}
 
         {tab === 'settings' && space.is_owner && (
@@ -371,9 +374,12 @@ export function HobbySpaceDetailPage() {
                 <label className="mb-1 block text-xs font-bold text-muted">Privacy</label>
                 <Select
                   value={editVisibility}
-                  onChange={(e) => setEditVisibility(e.target.value as 'private' | 'public')}
+                  onChange={(e) =>
+                    setEditVisibility(e.target.value as 'private' | 'public' | 'followers')
+                  }
                 >
                   <option value="private">Private (only you)</option>
+                  <option value="followers">Followers only</option>
                   <option value="public">Public (discoverable)</option>
                 </Select>
               </div>
@@ -426,9 +432,12 @@ export function HobbySpaceDetailPage() {
             <label className="mb-1 block text-xs font-bold text-muted">Privacy</label>
             <Select
               value={projVisibility}
-              onChange={(e) => setProjVisibility(e.target.value as 'private' | 'public')}
+              onChange={(e) =>
+                setProjVisibility(e.target.value as 'private' | 'public' | 'followers')
+              }
             >
               <option value="private">Private</option>
+              <option value="followers">Followers only</option>
               <option value="public">Public</option>
             </Select>
           </div>

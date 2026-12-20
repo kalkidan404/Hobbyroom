@@ -18,3 +18,20 @@ export function formatJoinedDate(iso: string): string {
     year: 'numeric',
   }).toUpperCase();
 }
+
+export function formatCalendarDate(dateStr: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr);
+  if (!m) {
+    return new Date(dateStr).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  }
+  const local = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return local.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}

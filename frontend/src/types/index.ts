@@ -225,7 +225,7 @@ export interface HobbySpace {
   cover_url: string | null;
   icon: string;
   started_at: string | null;
-  visibility: 'private' | 'public';
+  visibility: 'private' | 'public' | 'followers';
   tags: string[];
   record_count: number;
   project_count: number;
@@ -244,12 +244,52 @@ export interface Project {
   description: string;
   cover_url: string | null;
   status: 'active' | 'completed' | 'paused';
-  visibility: 'private' | 'public';
+  visibility: 'private' | 'public' | 'followers';
   record_count: number;
   is_owner: boolean;
   records?: HobbyRecord[];
   created_at: string;
   updated_at: string;
+}
+
+export interface ActivityDay {
+  date: string;
+  count: number;
+}
+
+export interface SpaceActivityResponse {
+  space_id: number;
+  year: number;
+  available_years: number[];
+  started_at: string | null;
+  total_records: number;
+  total_projects: number;
+  completed_projects: number;
+  first_activity_date: string | null;
+  last_activity_date: string | null;
+  total_records_in_year: number;
+  active_days_in_year: number;
+  days: ActivityDay[];
+}
+
+export interface AggregatedActivityDay {
+  date: string;
+  count: number;
+  spaces: { space_id: number; space_name: string; count: number }[];
+}
+
+export interface AggregatedActivityResponse {
+  year: number;
+  available_years: number[];
+  total_spaces: number;
+  total_records: number;
+  total_projects: number;
+  completed_projects: number;
+  first_activity_date: string | null;
+  last_activity_date: string | null;
+  total_records_in_year: number;
+  active_days_in_year: number;
+  days: AggregatedActivityDay[];
 }
 
 export interface HobbyRecord {
@@ -265,7 +305,7 @@ export interface HobbyRecord {
   record_type: string | null;
   external_link: string | null;
   activity_date: string | null;
-  visibility: 'private' | 'public';
+  visibility: 'private' | 'public' | 'followers';
   tags: string[];
   media: PostMedia[];
   like_count: number;

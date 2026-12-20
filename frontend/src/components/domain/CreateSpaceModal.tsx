@@ -28,7 +28,7 @@ export function CreateSpaceModal({
   const [description, setDescription] = useState('');
   const [startedAt, setStartedAt] = useState(() => new Date().toISOString().slice(0, 10));
   const [tags, setTags] = useState('');
-  const [visibility, setVisibility] = useState<'private' | 'public'>('private');
+  const [visibility, setVisibility] = useState<'private' | 'public' | 'followers'>('private');
   const [errorMsg, setErrorMsg] = useState('');
 
   const createMutation = useMutation({
@@ -43,6 +43,7 @@ export function CreateSpaceModal({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['my-spaces'] });
       queryClient.invalidateQueries({ queryKey: ['public-spaces'] });
+      queryClient.invalidateQueries({ queryKey: ['my-activity'] });
       setName('');
       setDescription('');
       setTags('');
@@ -107,9 +108,12 @@ export function CreateSpaceModal({
             <label className="mb-1 block text-xs font-bold text-muted">Privacy</label>
             <Select
               value={visibility}
-              onChange={(e) => setVisibility(e.target.value as 'private' | 'public')}
+              onChange={(e) =>
+                setVisibility(e.target.value as 'private' | 'public' | 'followers')
+              }
             >
               <option value="private">Private (only you)</option>
+              <option value="followers">Followers only</option>
               <option value="public">Public (discoverable)</option>
             </Select>
           </div>

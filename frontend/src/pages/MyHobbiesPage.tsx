@@ -10,16 +10,33 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { CreateSpaceModal } from '../components/domain/CreateSpaceModal';
 import { CreateRecordModal } from '../components/domain/CreateRecordModal';
 import { RecordCard } from '../components/domain/RecordCard';
+import { ContributionGraph } from '../components/domain/ContributionGraph';
+import { ProgressOverview } from '../components/domain/ProgressOverview';
 import { api } from '../services/api';
-import type { HobbyRecord, HobbySpace, Project } from '../types';
+import { formatCalendarDate } from '../utils/date';
+import type { AggregatedActivityResponse, HobbyRecord, HobbySpace, Project } from '../types';
 
 export function MyHobbiesPage() {
   const [spaceModalOpen, setSpaceModalOpen] = useState(false);
   const [recordModalOpen, setRecordModalOpen] = useState(false);
+  const [activityYear, setActivityYear] = useState(() => new Date().getUTCFullYear());
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const { data: spaces = [], isLoading: spacesLoading } = useQuery<HobbySpace[]>({
     queryKey: ['my-spaces'],
     queryFn: async () => (await api.get('/spaces')).data.data,
+  });
+
+  const { data: activityData, isLoading: activityLoading } = useQuery<AggregatedActivityResponse>({
+    queryKey: ['my-activity', activityYear],
+    queryFn: async () => (await api.get(`/spaces/activity?year=${activityYear}`)).data.data,
+  });
+
+  const { data: dateRecordsRes, isLoading: dateRecordsLoading } = useQuery({
+    queryKey: ['records', 'mine', 'date', selectedDate],
+    queryFn: async () =>
+      (await api.get(`/records?scope=mine&date=${selectedDate}&per_page=50`)).data,
+    enabled: Boolean(selectedDate),
   });
 
   const { data: recordsRes } = useQuery({
@@ -33,6 +50,10 @@ export function MyHobbiesPage() {
   });
 
   const recentRecords: HobbyRecord[] = recordsRes?.data ?? [];
+  const selectedDateRecords: HobbyRecord[] = dateRecordsRes?.data ?? [];
+  const selectedDayInfo = selectedDate
+    ? activityData?.days.find((d) => d.date === selectedDate) ?? null
+    : null;
 
   return (
     <AppShell>
@@ -62,6 +83,82 @@ export function MyHobbiesPage() {
             </Button>
           </div>
         </div>
+
+        {/* Overall Progress & Aggregated Activity */}
+        <section className="space-y-4">
+          <div>
+            <h2 className="font-editorial text-2xl font-medium tracking-[-0.03em] text-ink">
+              Overall Journey
+            </h2>
+            <p className="text-xs text-muted">
+              Combined documentation across all of your Hobby Spaces. Open any space below to view its individual graph and timeline.
+            </p>
+          </div>
+
+          <ProgressOverview
+            totalRecords={activityData?.total_records ?? 0}
+            totalProjects={activityData?.total_projects ?? projects.length}
+            completedProjects={activityData?.completed_projects ?? 0}
+            totalSpaces={activityData?.total_spaces ?? spaces.length}
+            firstActivityDate={activityData?.first_activity_date ?? null}
+            lastActivityDate={activityData?.last_activity_date ?? null}
+          />
+
+          <ContributionGraph
+            title="All hobbies activity"
+            year={activityYear}
+            availableYears={activityData?.available_years ?? [activityYear]}
+            onYearChange={(y) => {
+              setActivityYear(y);
+              setSelectedDate(null);
+            }}
+            days={activityData?.days ?? []}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            totalInYear={activityData?.total_records_in_year}
+            activeDaysInYear={activityData?.active_days_in_year}
+            isLoading={activityLoading}
+          />
+
+          {selectedDate && (
+            <Card className="space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-editorial text-2xl font-medium text-ink">
+                    {formatCalendarDate(selectedDate)}
+                  </h3>
+                  {selectedDayInfo && selectedDayInfo.spaces.length > 0 ? (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-bold text-muted">Active hobbies:</span>
+                      {selectedDayInfo.spaces.map((s) => (
+                        <Link key={s.space_id} to={`/my-hobbies/${s.space_id}`}>
+                          <Badge>
+                            {s.space_name} ({s.count})
+                          </Badge>
+                        </Link>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-xs text-muted">No hobbies had activity on this date.</p>
+                  )}
+                </div>
+                <Button variant="outline" size="sm" onClick={() => setSelectedDate(null)}>
+                  Close
+                </Button>
+              </div>
+
+              {dateRecordsLoading ? (
+                <p className="text-sm text-muted">Loading records…</p>
+              ) : selectedDateRecords.length > 0 ? (
+                <div className="space-y-3">
+                  {selectedDateRecords.map((r) => (
+                    <RecordCard key={r.id} record={r} showAuthor={false} />
+                  ))}
+                </div>
+              ) : null}
+            </Card>
+          )}
+        </section>
 
         {/* Hobby Spaces Grid */}
         <section>

@@ -18,6 +18,7 @@ import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { formatCalendarDate } from '../../utils/date';
 import type { HobbyRecord } from '../../types';
 
 export function RecordCard({
@@ -103,6 +104,10 @@ export function RecordCard({
                 <>
                   <Lock className="size-3" /> Private
                 </>
+              ) : record.visibility === 'followers' ? (
+                <>
+                  <Globe className="size-3" /> Followers
+                </>
               ) : (
                 <>
                   <Globe className="size-3" /> Public
@@ -126,11 +131,7 @@ export function RecordCard({
           {record.activity_date && (
             <p className="mb-1 inline-flex items-center gap-1.5 text-xs font-bold text-muted">
               <Calendar className="size-3.5" />
-              {new Date(record.activity_date).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              })}
+              {formatCalendarDate(record.activity_date)}
             </p>
           )}
           {record.title && (

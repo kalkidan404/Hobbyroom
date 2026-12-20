@@ -63,7 +63,30 @@ journeysRouter.get('/', optionalAuth, async (req: AuthenticatedRequest, res, nex
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const where: any = {};
 
-    if (username) {
+    if (spaceId && Number.isInteger(spaceId)) {
+      const space = await prisma.hobbySpace.findUnique({ where: { id: spaceId } });
+      if (!space) {
+        return errorResponse(res, 'NOT_FOUND', 'Hobby space not found.', 404);
+      }
+      if (space.visibility === 'private' && currentUserId !== space.userId) {
+        return errorResponse(res, 'FORBIDDEN', 'This hobby space is private.', 403);
+      }
+      if (space.visibility === 'followers' && currentUserId !== space.userId) {
+        const follow = currentUserId
+          ? await prisma.follow.findUnique({
+              where: { followerId_followingId: { followerId: currentUserId, followingId: space.userId } },
+            })
+          : null;
+        if (!follow) {
+          return errorResponse(res, 'FORBIDDEN', 'This hobby space is private.', 403);
+        }
+      }
+      where.hobbySpaceId = spaceId;
+      where.userId = space.userId;
+      if (currentUserId !== space.userId) {
+        where.visibility = 'public';
+      }
+    } else if (username) {
       const target = await prisma.user.findFirst({
         where: { username, isActive: true, isSuspended: false },
       });
@@ -88,9 +111,6 @@ journeysRouter.get('/', optionalAuth, async (req: AuthenticatedRequest, res, nex
     }
     if (hobbyId && Number.isInteger(hobbyId)) {
       where.hobbyId = hobbyId;
-    }
-    if (spaceId && Number.isInteger(spaceId)) {
-      where.hobbySpaceId = spaceId;
     }
 
     const journeys = await prisma.learningJourney.findMany({

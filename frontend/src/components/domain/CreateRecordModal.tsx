@@ -30,7 +30,7 @@ export function CreateRecordModal({
   const [recordType, setRecordType] = useState('');
   const [externalLink, setExternalLink] = useState('');
   const [tags, setTags] = useState('');
-  const [visibility, setVisibility] = useState<'private' | 'public'>('private');
+  const [visibility, setVisibility] = useState<'private' | 'public' | 'followers'>('private');
   const [media, setMedia] = useState<Omit<PostMedia, 'id' | 'sort_order'>[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -74,6 +74,8 @@ export function CreateRecordModal({
       queryClient.invalidateQueries({ queryKey: ['records'] });
       queryClient.invalidateQueries({ queryKey: ['my-spaces'] });
       queryClient.invalidateQueries({ queryKey: ['space', spaceId] });
+      queryClient.invalidateQueries({ queryKey: ['space-activity'] });
+      queryClient.invalidateQueries({ queryKey: ['my-activity'] });
       if (projectId) queryClient.invalidateQueries({ queryKey: ['project', projectId] });
       setTitle('');
       setNotes('');
@@ -225,9 +227,12 @@ export function CreateRecordModal({
             <label className="mb-1 block text-xs font-bold text-muted">Privacy</label>
             <Select
               value={visibility}
-              onChange={(e) => setVisibility(e.target.value as 'private' | 'public')}
+              onChange={(e) =>
+                setVisibility(e.target.value as 'private' | 'public' | 'followers')
+              }
             >
               <option value="private">Private (only you)</option>
+              <option value="followers">Followers only</option>
               <option value="public">Public</option>
             </Select>
           </div>
