@@ -1,106 +1,114 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #FFEBD1;
-  --surface: #FFDCB0;
-  --surface-alt: #FFC885;
-  --text: #2B0A08;
-  --text-muted: #7A2E14;
-  --primary: #CD1C24;
-  --secondary: #FFA41B;
-  --accent: #E66000;
-  --border: #F0A85B;
+  --bg: #FAF7FC;
+  --surface: #FFFFFF;
+  --surface-elevated: #F0E6F7;
+  --surface-alt: var(--surface-elevated);
+  --border: #D8C3E8;
+  --text: #1D072B;
+  --text-muted: #5E4670;
+  --accent: #470A68;
+  --accent-secondary: #7E22CE;
+  --primary: var(--accent);
+  --secondary: var(--accent-secondary);
 
   --canvas: var(--bg);
   --paper: var(--surface);
-  --wash: var(--surface-alt);
+  --wash: var(--surface-elevated);
   --ink: var(--text);
   --muted: var(--text-muted);
   --edge: var(--border);
   --control-edge: var(--border);
-  --rose: var(--accent);
-  --action: var(--primary);
-  --action-hover: #A8141B;
-  --on-action: #FFEBD1;
+  --rose: var(--accent-secondary);
+  --action: var(--accent);
+  --action-hover: var(--accent-secondary);
+  --on-action: #FAF7FC;
 
-  --blossom: #FFEBD1;
-  --decant: #FFC885;
-  --moon: #FFA41B;
-  --plum: #CD1C24;
-  --night: #2B0A08;
+  --blossom: #FAF7FC;
+  --decant: #F0E6F7;
+  --moon: #7E22CE;
+  --plum: #470A68;
+  --night: #1D072B;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #120C14;
-    --surface: #1F141B;
-    --surface-alt: #2E1A20;
-    --text: #FFE6C7;
-    --text-muted: #E0A370;
-    --primary: #FFA41B;
-    --secondary: #D62828;
-    --accent: #FF7F2A;
-    --border: #472728;
+    --bg: #12061A;
+    --surface: #1E0B2B;
+    --surface-elevated: #2C123E;
+    --surface-alt: var(--surface-elevated);
+    --border: #470A68;
+    --text: #F5EEFA;
+    --text-muted: #B89EC9;
+    --accent: #C084FC;
+    --accent-secondary: #E2C7FF;
+    --primary: var(--accent);
+    --secondary: var(--accent-secondary);
 
     --canvas: var(--bg);
     --paper: var(--surface);
-    --wash: var(--surface-alt);
+    --wash: var(--surface-elevated);
     --ink: var(--text);
     --muted: var(--text-muted);
     --edge: var(--border);
     --control-edge: var(--border);
     --rose: var(--accent);
-    --action: var(--primary);
-    --action-hover: var(--accent);
-    --on-action: #120C14;
+    --action: var(--accent);
+    --action-hover: var(--accent-secondary);
+    --on-action: #12061A;
 
-    --blossom: #FFE6C7;
-    --decant: #2E1A20;
-    --moon: #D62828;
-    --plum: #FFA41B;
-    --night: #120C14;
+    --blossom: #F5EEFA;
+    --decant: #E2C7FF;
+    --moon: #C084FC;
+    --plum: #470A68;
+    --night: #12061A;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #120C14;
-  --surface: #1F141B;
-  --surface-alt: #2E1A20;
-  --text: #FFE6C7;
-  --text-muted: #E0A370;
-  --primary: #FFA41B;
-  --secondary: #D62828;
-  --accent: #FF7F2A;
-  --border: #472728;
+  --bg: #12061A;
+  --surface: #1E0B2B;
+  --surface-elevated: #2C123E;
+  --surface-alt: var(--surface-elevated);
+  --border: #470A68;
+  --text: #F5EEFA;
+  --text-muted: #B89EC9;
+  --accent: #C084FC;
+  --accent-secondary: #E2C7FF;
+  --primary: var(--accent);
+  --secondary: var(--accent-secondary);
 
   --canvas: var(--bg);
   --paper: var(--surface);
-  --wash: var(--surface-alt);
+  --wash: var(--surface-elevated);
   --ink: var(--text);
   --muted: var(--text-muted);
   --edge: var(--border);
   --control-edge: var(--border);
   --rose: var(--accent);
-  --action: var(--primary);
-  --action-hover: var(--accent);
-  --on-action: #120C14;
+  --action: var(--accent);
+  --action-hover: var(--accent-secondary);
+  --on-action: #12061A;
 
-  --blossom: #FFE6C7;
-  --decant: #2E1A20;
-  --moon: #D62828;
-  --plum: #FFA41B;
-  --night: #120C14;
+  --blossom: #F5EEFA;
+  --decant: #E2C7FF;
+  --moon: #C084FC;
+  --plum: #470A68;
+  --night: #12061A;
 }
 
 @theme {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
   --color-surface-alt: var(--surface-alt);
   --color-primary: var(--primary);
   --color-secondary: var(--secondary);
   --color-accent: var(--accent);
+  --color-accent-secondary: var(--accent-secondary);
   --color-border: var(--border);
 
   --color-canvas: var(--canvas);
