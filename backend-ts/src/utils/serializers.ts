@@ -35,8 +35,8 @@ export function serializeUserSummary(user: UserWithProfile) {
     full_name: user.profile?.fullName ?? user.username,
     bio: user.profile?.bio ?? '',
     location: user.profile?.location ?? '',
-    avatar_url: user.profile?.avatarUrl ?? null,
-    cover_url: user.profile?.coverUrl ?? null,
+    avatar_url: signCoverUrlIfNeeded(user.profile?.avatarUrl),
+    cover_url: signCoverUrlIfNeeded(user.profile?.coverUrl),
     created_at: user.createdAt.toISOString(),
   };
 }
@@ -202,7 +202,7 @@ export function serializeJourney(
       description: m.description,
       is_completed: m.isCompleted,
       completed_at: m.completedAt ? m.completedAt.toISOString() : null,
-      evidence_url: m.evidenceUrl,
+      evidence_url: signCoverUrlIfNeeded(m.evidenceUrl),
       sort_order: m.sortOrder,
     })),
     notes: (journey.notes ?? []).map((n) => ({
@@ -210,7 +210,7 @@ export function serializeJourney(
       journey_id: n.journeyId,
       milestone_id: n.milestoneId,
       content: n.content,
-      image_url: n.imageUrl,
+      image_url: signCoverUrlIfNeeded(n.imageUrl),
       created_at: n.createdAt.toISOString(),
     })),
   };
@@ -341,7 +341,7 @@ export function serializePost(
       provider: m.provider,
       public_id: m.publicId,
       media_type: m.mediaType,
-      url: m.url,
+      url: signMediaUrlIfNeeded(m.provider, m.publicId, m.url, m.mediaType),
       mime_type: m.mimeType,
       format: m.format,
       file_size: m.fileSize,
@@ -480,7 +480,7 @@ export function serializeMessage(
     sender_id: msg.senderId,
     sender: msg.sender ? serializeUserSummary(msg.sender) : null,
     body: msg.body,
-    attachment_url: msg.attachmentUrl,
+    attachment_url: signCoverUrlIfNeeded(msg.attachmentUrl),
     created_at: msg.createdAt.toISOString(),
   };
 }

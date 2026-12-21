@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { type AuthenticatedRequest, optionalAuth, requireAuth } from '../middleware/auth.js';
+import { normalizeStoredCloudinaryUrl } from '../services/storage.js';
 import { errorResponse, ok } from '../utils/responses.js';
 import {
   serializeCommunity,
@@ -136,8 +137,8 @@ usersRouter.put('/me/profile', requireAuth, async (req: AuthenticatedRequest, re
         fullName,
         bio: typeof body.bio === 'string' ? body.bio.trim() : '',
         location: typeof body.location === 'string' ? body.location.trim() : '',
-        avatarUrl: body.avatar_url ?? null,
-        coverUrl: body.cover_url ?? null,
+        avatarUrl: normalizeStoredCloudinaryUrl(body.avatar_url),
+        coverUrl: normalizeStoredCloudinaryUrl(body.cover_url),
         profileVisibility: ['public', 'followers', 'private'].includes(body.profile_visibility)
           ? body.profile_visibility
           : 'public',
@@ -146,8 +147,8 @@ usersRouter.put('/me/profile', requireAuth, async (req: AuthenticatedRequest, re
         fullName,
         ...(typeof body.bio === 'string' ? { bio: body.bio.trim() } : {}),
         ...(typeof body.location === 'string' ? { location: body.location.trim() } : {}),
-        ...('avatar_url' in body ? { avatarUrl: body.avatar_url || null } : {}),
-        ...('cover_url' in body ? { coverUrl: body.cover_url || null } : {}),
+        ...('avatar_url' in body ? { avatarUrl: normalizeStoredCloudinaryUrl(body.avatar_url) } : {}),
+        ...('cover_url' in body ? { coverUrl: normalizeStoredCloudinaryUrl(body.cover_url) } : {}),
         ...(['public', 'followers', 'private'].includes(body.profile_visibility)
           ? { profileVisibility: body.profile_visibility }
           : {}),

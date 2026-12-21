@@ -6,6 +6,7 @@ import {
   signMediaUrlIfNeeded,
 } from '../src/services/storage.js';
 import {
+  auditAllMediaLocations,
   auditLegacyCloudinaryAssets,
   classifyAsset,
   runRemediation,
@@ -118,6 +119,15 @@ describe('Cloudinary Media Remediation & Expiring Signed URLs', () => {
         ]),
         update: vi.fn(async (arg: unknown) => updatedProjects.push(arg)),
       },
+      postMedia: { findMany: vi.fn(async () => []) },
+      message: { findMany: vi.fn(async () => []) },
+      milestone: { findMany: vi.fn(async () => []) },
+      learningNote: { findMany: vi.fn(async () => []) },
+      userProfile: { findMany: vi.fn(async () => []) },
+      challengeSubmission: { findMany: vi.fn(async () => []) },
+      hobby: { findMany: vi.fn(async () => []) },
+      community: { findMany: vi.fn(async () => []) },
+      challenge: { findMany: vi.fn(async () => []) },
     } as unknown as Parameters<typeof auditLegacyCloudinaryAssets>[0];
 
     // Dry-run: audits without mutating
@@ -186,6 +196,15 @@ describe('Cloudinary Media Remediation & Expiring Signed URLs', () => {
       },
       hobbySpace: { findMany: vi.fn(async () => []), update: vi.fn() },
       project: { findMany: vi.fn(async () => []), update: vi.fn() },
+      postMedia: { findMany: vi.fn(async () => []) },
+      message: { findMany: vi.fn(async () => []) },
+      milestone: { findMany: vi.fn(async () => []) },
+      learningNote: { findMany: vi.fn(async () => []) },
+      userProfile: { findMany: vi.fn(async () => []) },
+      challengeSubmission: { findMany: vi.fn(async () => []) },
+      hobby: { findMany: vi.fn(async () => []) },
+      community: { findMany: vi.fn(async () => []) },
+      challenge: { findMany: vi.fn(async () => []) },
     } as unknown as Parameters<typeof auditLegacyCloudinaryAssets>[0];
 
     const res = await runRemediation(mockPrisma, true);
@@ -196,5 +215,92 @@ describe('Cloudinary Media Remediation & Expiring Signed URLs', () => {
       type: 'authenticated',
     });
     expect(updates).toHaveLength(1);
+  });
+
+  it('audits all 13 schema media locations, flags unsupported Cloudinary URLs, and deduplicates assets', async () => {
+    const mockPrisma = {
+      recordMedia: {
+        findMany: vi.fn(async () => [
+          {
+            id: 1,
+            url: 'https://res.cloudinary.com/demo/image/authenticated/hobbyroom/prod/records/a1.png',
+            record: {
+              visibility: 'private',
+              hobbySpace: { visibility: 'public' },
+              project: null,
+              owner: { profile: { profileVisibility: 'public' } },
+            },
+          },
+          {
+            id: 2,
+            url: '/uploads/records/local1.jpg',
+            record: {
+              visibility: 'private',
+              hobbySpace: { visibility: 'public' },
+              project: null,
+              owner: { profile: { profileVisibility: 'public' } },
+            },
+          },
+        ]),
+      },
+      hobbySpace: { findMany: vi.fn(async () => []) },
+      project: { findMany: vi.fn(async () => []) },
+      postMedia: {
+        findMany: vi.fn(async () => [
+          {
+            id: 10,
+            url: 'https://res.cloudinary.com/demo/image/upload/hobbyroom/prod/records/shared.jpg',
+            post: { visibility: 'private', author: { profile: { profileVisibility: 'public' } } },
+          },
+        ]),
+      },
+      message: {
+        findMany: vi.fn(async () => [
+          {
+            id: 20,
+            attachmentUrl: 'https://res.cloudinary.com/demo/raw/upload/hobbyroom/prod/doc.pdf',
+          },
+        ]),
+      },
+      milestone: { findMany: vi.fn(async () => []) },
+      learningNote: {
+        findMany: vi.fn(async () => [
+          {
+            id: 30,
+            imageUrl: 'https://res.cloudinary.com/demo/image/upload/hobbyroom/prod/records/shared.jpg',
+            journey: { visibility: 'private', user: { profile: { profileVisibility: 'public' } } },
+          },
+        ]),
+      },
+      userProfile: { findMany: vi.fn(async () => []) },
+      challengeSubmission: {
+        findMany: vi.fn(async () => [
+          {
+            id: 40,
+            mediaUrl: 'https://images.unsplash.com/photo-123',
+            user: { profile: null },
+          },
+        ]),
+      },
+      hobby: { findMany: vi.fn(async () => []) },
+      community: { findMany: vi.fn(async () => []) },
+      challenge: { findMany: vi.fn(async () => []) },
+    } as unknown as Parameters<typeof auditAllMediaLocations>[0];
+
+    const inv = await auditAllMediaLocations(mockPrisma);
+    expect(inv.fields).toHaveLength(13);
+    // shared.jpg appears in PostMedia and LearningNote -> deduplicated to 1 unique restricted asset
+    expect(inv.uniqueCloudinaryAssets).toBe(2); // a1.png (authenticated) + shared.jpg (restricted)
+    expect(inv.alreadyAuthenticatedAssets).toBe(1);
+    expect(inv.restrictedNeedsAuthAssets).toBe(1);
+
+    const msgField = inv.fields.find((f) => f.location === 'Message.attachmentUrl');
+    expect(msgField?.unsupportedCloudinary).toBe(1); // /raw/upload/ flagged, not silently skipped
+
+    const recField = inv.fields.find((f) => f.location === 'RecordMedia.url');
+    expect(recField?.localStorage).toBe(1);
+    expect(recField?.cloudinaryAuthenticated).toBe(1);
+
+    expect(inv.byClassification.unclassified).toBeGreaterThanOrEqual(1);
   });
 });

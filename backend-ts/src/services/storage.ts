@@ -147,10 +147,7 @@ export async function saveUploadedFile(input: {
     configureCloudinary();
     const baseFolder = cfg.cloudinaryBaseFolder.replace(/^\/+|\/+$/g, '');
     const cloudFolder = `${baseFolder}/${folder}`;
-    const deliveryType =
-      folder === 'records' || folder === 'hobby-spaces' || folder === 'projects'
-        ? 'authenticated'
-        : 'upload';
+    const deliveryType = folder === 'communities' ? 'upload' : 'authenticated';
 
     const result = await new Promise<{
       public_id?: string;
@@ -350,11 +347,17 @@ export async function deleteMediaAsset(
   provider: string | null | undefined,
   publicId: string | null | undefined,
   resourceType: 'image' | 'video' | string = 'image',
-  deliveryType: 'upload' | 'authenticated' = 'upload',
+  deliveryTypeOrUrl: 'upload' | 'authenticated' | string = 'upload',
 ): Promise<void> {
   if (!publicId || publicId.includes('..')) {
     return;
   }
+
+  const deliveryType =
+    deliveryTypeOrUrl === 'authenticated' ||
+    (typeof deliveryTypeOrUrl === 'string' && deliveryTypeOrUrl.includes('/authenticated/'))
+      ? 'authenticated'
+      : 'upload';
 
   if (provider === 'cloudinary') {
     try {

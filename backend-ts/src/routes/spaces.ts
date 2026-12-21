@@ -631,13 +631,13 @@ spacesRouter.delete('/spaces/:id', requireAuth, async (req: AuthenticatedRequest
 
     const spaceMedia = await prisma.recordMedia.findMany({
       where: { record: { hobbySpaceId: spaceId } },
-      select: { provider: true, publicId: true, mediaType: true },
+      select: { provider: true, publicId: true, mediaType: true, url: true },
     });
 
     await prisma.hobbySpace.delete({ where: { id: spaceId } });
 
     for (const m of spaceMedia) {
-      await deleteMediaAsset(m.provider, m.publicId, m.mediaType);
+      await deleteMediaAsset(m.provider, m.publicId, m.mediaType, m.url);
     }
     return ok(res, { deleted: true });
   } catch (err) {
@@ -1294,7 +1294,7 @@ spacesRouter.delete('/records/:id', requireAuth, async (req: AuthenticatedReques
 
     const recordMedia = await prisma.recordMedia.findMany({
       where: { recordId },
-      select: { provider: true, publicId: true, mediaType: true },
+      select: { provider: true, publicId: true, mediaType: true, url: true },
     });
 
     await prisma.hobbyRecord.update({
@@ -1303,7 +1303,7 @@ spacesRouter.delete('/records/:id', requireAuth, async (req: AuthenticatedReques
     });
 
     for (const m of recordMedia) {
-      await deleteMediaAsset(m.provider, m.publicId, m.mediaType);
+      await deleteMediaAsset(m.provider, m.publicId, m.mediaType, m.url);
     }
     return ok(res, { deleted: true });
   } catch (err) {

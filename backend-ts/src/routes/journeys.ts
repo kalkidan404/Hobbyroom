@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { type AuthenticatedRequest, optionalAuth, requireAuth } from '../middleware/auth.js';
+import { normalizeStoredCloudinaryUrl } from '../services/storage.js';
 import { created, errorResponse, ok } from '../utils/responses.js';
 import { serializeJourney } from '../utils/serializers.js';
 
@@ -212,11 +213,28 @@ journeysRouter.get('/:journeyId', optionalAuth, async (req: AuthenticatedRequest
       return errorResponse(res, 'NOT_FOUND', 'Learning journey not found.', 404);
     }
     const currentUserId = req.user?.id ?? null;
-    if (
-      (journey.visibility === 'private' && currentUserId !== journey.userId) ||
-      (await isBlockedBetween(currentUserId, journey.userId))
-    ) {
-      return errorResponse(res, 'FORBIDDEN', 'This learning journey is private.', 403);
+    const profileVisibility = journey.user?.profile?.profileVisibility ?? 'public';
+    if (currentUserId !== journey.userId) {
+      if (
+        journey.visibility === 'private' ||
+        profileVisibility === 'private' ||
+        (await isBlockedBetween(currentUserId, journey.userId))
+      ) {
+        return errorResponse(res, 'FORBIDDEN', 'This learning journey is private.', 403);
+      }
+      if (journey.visibility === 'followers' || profileVisibility === 'followers') {
+        if (!currentUserId) {
+          return errorResponse(res, 'FORBIDDEN', 'This learning journey is private.', 403);
+        }
+        const follow = await prisma.follow.findUnique({
+          where: {
+            followerId_followingId: { followerId: currentUserId, followingId: journey.userId },
+          },
+        });
+        if (!follow) {
+          return errorResponse(res, 'FORBIDDEN', 'This learning journey is private.', 403);
+        }
+      }
     }
 
     return ok(res, serializeJourney(journey, true));
@@ -312,7 +330,7 @@ journeysRouter.post(
           journeyId: journey.id,
           title: title.slice(0, 200),
           description: String(req.body?.description || '').trim(),
-          evidenceUrl: req.body?.evidence_url || null,
+          evidenceUrl: normalizeStoredCloudinaryUrl(req.body?.evidence_url),
           sortOrder: journey._count.milestones,
         },
       });
@@ -364,7 +382,7 @@ journeysRouter.put(
             ? { title: body.title.trim().slice(0, 200) }
             : {}),
           ...('description' in body ? { description: String(body.description || '').trim() } : {}),
-          ...('evidence_url' in body ? { evidenceUrl: body.evidence_url || null } : {}),
+          ...('evidence_url' in body ? { evidenceUrl: normalizeStoredCloudinaryUrl(body.evidence_url) } : {}),
           ...('is_completed' in body
             ? { isCompleted, completedAt: isCompleted ? new Date() : null }
             : {}),
@@ -459,7 +477,7 @@ journeysRouter.post(
           journeyId: journey.id,
           milestoneId,
           content,
-          imageUrl: req.body?.image_url || null,
+          imageUrl: normalizeStoredCloudinaryUrl(req.body?.image_url),
         },
       });
 

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { type AuthenticatedRequest, optionalAuth, requireAuth } from '../middleware/auth.js';
-import { deleteMediaAsset } from '../services/storage.js';
+import { deleteMediaAsset, normalizeStoredCloudinaryUrl } from '../services/storage.js';
 import { createNotification } from '../utils/notifications.js';
 import { created, errorResponse, ok } from '../utils/responses.js';
 import { serializePost, serializePostComment } from '../utils/serializers.js';
@@ -40,12 +40,35 @@ export async function canViewPost(
     communityId: number | null;
     visibility: string;
     isRemoved: boolean;
+    author?: { profile?: { profileVisibility?: string | null } | null } | null;
   },
   currentUserId: number | null,
 ): Promise<boolean> {
   if (post.isRemoved) return false;
   if (await isBlockedBetween(currentUserId, post.authorId)) return false;
   if (currentUserId !== null && currentUserId === post.authorId) return true;
+
+  const authorVisibility =
+    post.author?.profile?.profileVisibility ??
+    (
+      await prisma.userProfile.findUnique({
+        where: { userId: post.authorId },
+        select: { profileVisibility: true },
+      })
+    )?.profileVisibility ??
+    'public';
+
+  if (authorVisibility === 'private') return false;
+  if (authorVisibility === 'followers') {
+    if (currentUserId === null) return false;
+    const follow = await prisma.follow.findUnique({
+      where: {
+        followerId_followingId: { followerId: currentUserId, followingId: post.authorId },
+      },
+    });
+    if (!follow) return false;
+  }
+
   if (post.visibility === 'public') return true;
   if (currentUserId === null) return false;
 
@@ -242,11 +265,11 @@ postsRouter.delete('/posts/:postId', requireAuth, async (req: AuthenticatedReque
     }
     const postMedia = await prisma.postMedia.findMany({
       where: { postId: post.id },
-      select: { provider: true, publicId: true, mediaType: true },
+      select: { provider: true, publicId: true, mediaType: true, url: true },
     });
     await prisma.post.update({ where: { id: post.id }, data: { isRemoved: true } });
     for (const m of postMedia) {
-      await deleteMediaAsset(m.provider, m.publicId, m.mediaType);
+      await deleteMediaAsset(m.provider, m.publicId, m.mediaType, m.url);
     }
     return ok(res, { deleted: true });
   } catch (err) {

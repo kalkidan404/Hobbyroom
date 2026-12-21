@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { type AuthenticatedRequest, requireAuth } from '../middleware/auth.js';
+import { normalizeStoredCloudinaryUrl } from '../services/storage.js';
 import { createNotification } from '../utils/notifications.js';
 import { created, errorResponse, ok } from '../utils/responses.js';
 import { serializeMessage, serializeUserSummary } from '../utils/serializers.js';
@@ -275,10 +276,11 @@ inboxRouter.post(
       }
 
       const body = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
-      const attachmentUrl =
+      const rawAttachmentUrl =
         typeof req.body?.attachment_url === 'string' && req.body.attachment_url.trim()
           ? req.body.attachment_url.trim()
           : null;
+      const attachmentUrl = normalizeStoredCloudinaryUrl(rawAttachmentUrl);
 
       if (!body && !attachmentUrl) {
         return errorResponse(res, 'VALIDATION_ERROR', 'Message cannot be empty.');

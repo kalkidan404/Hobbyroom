@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { type AuthenticatedRequest, optionalAuth, requireAuth } from '../middleware/auth.js';
+import { normalizeStoredCloudinaryUrl, signCoverUrlIfNeeded } from '../services/storage.js';
 import { created, errorResponse, ok } from '../utils/responses.js';
 import {
   serializeChallenge,
@@ -148,19 +149,33 @@ challengesResourcesRouter.get(
           status: p.status,
         }));
 
+      const followingIds = new Set(
+        currentUserId
+          ? (
+              await prisma.follow.findMany({
+                where: { followerId: currentUserId },
+                select: { followingId: true },
+              })
+            ).map((f) => f.followingId)
+          : [],
+      );
+
       const visibleSubmissions = challenge.submissions
-        .filter(
-          (s) =>
-            s.user &&
-            s.user.isActive &&
-            !s.user.isSuspended &&
-            !blockedIds.includes(s.userId),
-        )
+        .filter((s) => {
+          if (!s.user || !s.user.isActive || s.user.isSuspended || blockedIds.includes(s.userId)) {
+            return false;
+          }
+          if (s.userId === currentUserId) return true;
+          const vis = s.user.profile?.profileVisibility ?? 'public';
+          if (vis === 'private') return false;
+          if (vis === 'followers' && !followingIds.has(s.userId)) return false;
+          return true;
+        })
         .map((s) => ({
           id: s.id,
           user: serializeUserSummary(s.user),
           notes: s.notes,
-          media_url: s.mediaUrl,
+          media_url: signCoverUrlIfNeeded(s.mediaUrl),
           created_at: s.createdAt.toISOString(),
         }));
 
@@ -344,14 +359,14 @@ challengesResourcesRouter.post(
           challengeId: challenge.id,
           userId: req.user!.id,
           notes,
-          mediaUrl: req.body?.media_url || null,
+          mediaUrl: normalizeStoredCloudinaryUrl(req.body?.media_url),
         },
       });
 
       return created(res, {
         id: sub.id,
         notes: sub.notes,
-        media_url: sub.mediaUrl,
+        media_url: signCoverUrlIfNeeded(sub.mediaUrl),
         created_at: sub.createdAt.toISOString(),
       });
     } catch (err) {
